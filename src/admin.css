@@ -1,0 +1,87 @@
+/* Panel del organizador */
+.admin-app { max-width: 920px; margin: 0 auto; padding: 18px 16px 40px; }
+.admin-header { text-align: center; margin-bottom: 24px; }
+.admin-header .pixel { margin: 18px 0 0; }
+.admin-header .titulo-grunge { font-size: clamp(2.4rem, 10vw, 4.6rem); }
+.volver { position: absolute; top: 16px; left: 16px; color: rgba(255, 253, 248, .7); font-weight: 800; text-decoration: none; font-size: .9rem; }
+.volver:hover { color: var(--blanco); }
+
+.a-card {
+  position: relative;
+  margin-bottom: 20px;
+  padding: 20px;
+  background: var(--crema);
+  color: var(--tinta);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+}
+.a-card h2 { margin: 0 0 .4rem; color: var(--rojo); font-size: 1.6rem; }
+.a-card-titulo { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: .6rem; }
+.a-card-titulo h2 { margin: 0; }
+.a-desc { margin: 0 0 .9rem; color: var(--tinta-suave); font-size: .94rem; }
+.a-card .btn-fantasma { color: var(--tinta); }
+.fila { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+.login-card { max-width: 460px; margin: 0 auto; text-align: center; }
+#form-login { display: flex; gap: 10px; flex-wrap: wrap; }
+#form-login input, #form-clave input, .form-codigos textarea, .form-ajustes input:not([type=checkbox]) {
+  flex: 1 1 200px; min-width: 0;
+  min-height: 48px; padding: .6rem .8rem;
+  border: 2px solid #d7cbb3; border-radius: 10px;
+  background: var(--blanco); color: var(--tinta);
+  font: inherit; font-weight: 700;
+}
+#form-login input:focus, #form-clave input:focus, .form-codigos textarea:focus, .form-ajustes input:focus {
+  outline: none; border-color: var(--verde); box-shadow: 0 0 0 3px rgba(31, 154, 85, .2);
+}
+.form-codigos { display: grid; gap: 10px; }
+.form-codigos textarea { width: 100%; resize: vertical; }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+.stat {
+  padding: 14px 10px; text-align: center;
+  background: rgba(15, 36, 26, .85);
+  border: 2px solid rgba(255, 255, 255, .1);
+  border-radius: 12px;
+}
+.stat b { display: block; font-family: var(--f-pixel); font-size: 2rem; line-height: 1.1; color: var(--crema); }
+.stat span { font-size: .78rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 800; color: rgba(255, 253, 248, .65); }
+.stat.verde b { color: var(--verde-neon); }
+.stat.amarillo b { color: var(--amarillo); }
+.stat.rojo b { color: #ff6b73; }
+
+.lista-codigos { display: grid; gap: 8px; }
+.fila-codigo {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 12px;
+  background: var(--blanco);
+  border: 2px dashed #d7cbb3;
+  border-radius: 10px;
+}
+.fila-codigo.usado { border-style: solid; border-color: rgba(31, 154, 85, .5); background: #f2fbf4; }
+.fc-info { display: grid; grid-template-columns: auto 1fr; gap: 0 14px; align-items: center; min-width: 0; }
+.fc-codigo { grid-row: span 2; font-family: var(--f-pixel); font-size: 1.35rem; letter-spacing: .12em; color: var(--rojo); }
+.fc-etiqueta { font-weight: 900; }
+.fc-estado { font-size: .85rem; color: var(--tinta-suave); }
+.fc-acciones { display: flex; gap: 6px; }
+.btn-wsp { background: #25d366; color: #073b1c; text-decoration: none; box-shadow: 0 3px 0 #149447; }
+.btn-borrar { background: transparent; color: var(--rojo); border: 2px solid currentColor; min-width: 38px; padding: 0; }
+
+.dos-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.dos-col .a-card { margin-bottom: 20px; }
+.form-ajustes { display: grid; gap: 12px; }
+.form-ajustes label { display: grid; gap: 4px; font-weight: 800; font-size: .92rem; }
+.form-ajustes .check { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.form-ajustes .check input { width: 22px; height: 22px; accent-color: var(--verde); }
+.sorteo-estado { margin: .2rem 0 1rem; }
+.detalles { margin-top: 1rem; font-size: .92rem; color: var(--tinta-suave); }
+.detalles summary { cursor: pointer; font-weight: 800; color: var(--tinta); }
+
+@media (max-width: 720px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .dos-col { grid-template-columns: 1fr; gap: 0; }
+  .volver { position: static; display: inline-block; }
+  .fc-acciones { width: 100%; }
+  .fc-acciones .btn { flex: 1 1 auto; }
+  .fc-acciones .btn-borrar { flex: 0 0 44px; }
+}

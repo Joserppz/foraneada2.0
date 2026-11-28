@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Admin · La Foraneada 2.0</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0b1a14">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&family=Permanent+Marker&family=Rubik+Dirt&family=Rubik+Glitch&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/styles.css">
+  <link rel="stylesheet" href="/src/admin.css">
+</head>
+<body class="admin">
+  <div class="fondo" aria-hidden="true"></div>
+
+  <main class="admin-app">
+    <header class="admin-header">
+      <a href="/" class="volver">← Ir a la página</a>
+      <p class="pixel neon-amarillo">Panel del organizador</p>
+      <h1 class="titulo-grunge">La Foraneada <span>2.0</span></h1>
+    </header>
+
+    <div id="demo-aviso" class="demo-aviso" hidden>
+      <b>Modo demo</b> — la clave es <code>admin</code>. Conecta Supabase para usarlo de verdad.
+    </div>
+
+    <!-- login -->
+    <section id="login" class="a-card login-card">
+      <h2 class="marker">Solo para el organizador</h2>
+      <form id="form-login">
+        <label class="sr-only" for="clave">Clave de admin</label>
+        <input id="clave" type="password" autocomplete="current-password" placeholder="Clave de admin" required>
+        <button class="btn btn-rojo">Entrar</button>
+      </form>
+      <p class="error" id="error-login" role="alert"></p>
+    </section>
+
+    <div id="panel-admin" hidden>
+      <section class="stats" id="stats"></section>
+
+      <section class="a-card">
+        <h2 class="marker">Crear códigos</h2>
+        <p class="a-desc">Escribe un nombre por línea (es solo para que tú sepas de quién es cada código, nadie más lo ve).
+          Se crea un código por persona y <b>cada código sirve para un solo perfil</b>.</p>
+        <form id="form-codigos" class="form-codigos">
+          <textarea id="etiquetas" rows="5" placeholder="Jose&#10;Ana&#10;Luis&#10;..."></textarea>
+          <div class="fila">
+            <button class="btn btn-verde">Generar códigos</button>
+            <span class="a-desc">o</span>
+            <button type="button" class="btn btn-fantasma btn-chico" id="btn-uno">+ 1 código sin nombre</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="a-card">
+        <div class="a-card-titulo">
+          <h2 class="marker">Códigos</h2>
+          <button class="btn btn-fantasma btn-chico" id="btn-copiar-todos">Copiar todos</button>
+        </div>
+        <div id="lista-codigos" class="lista-codigos"></div>
+      </section>
+
+      <div class="dos-col">
+        <section class="a-card">
+          <h2 class="marker">Ajustes</h2>
+          <form id="form-ajustes" class="form-ajustes">
+            <label>Se revela el (hora Bolivia)
+              <input type="datetime-local" name="revelar_en" required>
+            </label>
+            <label>Monto sugerido del regalo
+              <input name="monto_regalo" maxlength="60" placeholder="Ej: Bs 50">
+            </label>
+            <label>Fecha y lugar del evento
+              <input name="fecha_evento" maxlength="120" placeholder="Ej: Viernes 5 de dic, 18:00 · Patio central">
+            </label>
+            <label class="check">
+              <input type="checkbox" name="registro_abierto">
+              <span>Registro abierto (se pueden crear perfiles nuevos)</span>
+            </label>
+            <button class="btn btn-verde">Guardar ajustes</button>
+          </form>
+        </section>
+
+        <section class="a-card">
+          <h2 class="marker">Sorteo</h2>
+          <div id="sorteo-info"></div>
+          <details class="detalles">
+            <summary>¿Cómo funciona?</summary>
+            <p>A la hora de revelar, la primera persona que abre la página dispara el sorteo automáticamente:
+              se mezcla a todos y cada uno le regala al siguiente, formando un solo círculo
+              (nadie se saca a sí mismo y no hay parejas que se regalen entre ellas).</p>
+            <p>Si sorteas antes, el resultado igual queda oculto hasta la hora. <b>Ni tú desde este panel puedes ver quién le toca a quién.</b></p>
+            <p>Al sortear se cierra el registro automáticamente.</p>
+          </details>
+        </section>
+      </div>
+
+      <section class="a-card">
+        <h2 class="marker">Cambiar clave de admin</h2>
+        <form id="form-clave" class="fila">
+          <input type="password" id="nueva-clave" minlength="6" placeholder="Nueva clave (mín. 6)" autocomplete="new-password" required>
+          <button class="btn btn-fantasma">Cambiar</button>
+        </form>
+      </section>
+
+      <p class="pie"><button class="link-suave" id="btn-salir">Cerrar sesión</button></p>
+    </div>
+  </main>
+
+  <script type="module" src="/src/admin.js"></script>
+</body>
+</html>

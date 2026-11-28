@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>La Foraneada 2.0 · Amigo Secreto</title>
+  <meta name="description" content="Evento de Navidad: amigo secreto, juegos, chocolatada y mucho más.">
+  <meta name="theme-color" content="#0b1a14">
+  <meta property="og:title" content="La Foraneada 2.0 · Amigo Secreto">
+  <meta property="og:description" content="Entra con tu código, arma tu perfil y descubre a tu amigo secreto.">
+  <meta property="og:image" content="/img/poster.jpg">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&family=Permanent+Marker&family=Rubik+Dirt&family=Rubik+Glitch&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+  <div class="fondo" aria-hidden="true"></div>
+  <canvas id="nieve" aria-hidden="true"></canvas>
+
+  <!-- ================= INTRO CON VIDEO ================= -->
+  <section id="intro" class="intro" aria-label="Video de bienvenida">
+    <video id="video-fondo" class="intro-blur" muted playsinline preload="metadata" poster="/video/portada.jpg" aria-hidden="true">
+      <source src="/video/foraneada-santa.mp4" type="video/mp4">
+    </video>
+    <video id="video" class="intro-video" playsinline preload="auto" poster="/video/portada.jpg">
+      <source src="/video/foraneada-santa.mp4" type="video/mp4">
+    </video>
+
+    <div class="intro-velo" id="intro-velo">
+      <p class="pixel neon-amarillo">Se viene...</p>
+      <h1 class="titulo-glitch" data-text="La Foraneada 2.0">La Foraneada 2.0</h1>
+      <p class="marker rojo">Evento de Navidad</p>
+      <button class="btn-play" id="btn-play">
+        <span class="btn-play-icono" aria-hidden="true">▶</span>
+        <span>Dale play</span>
+      </button>
+      <button class="link-suave" id="btn-entrar-directo">Entrar sin ver el video</button>
+    </div>
+
+    <div class="intro-controles" id="intro-controles" hidden>
+      <button class="chip" id="btn-sonido" aria-label="Silenciar">🔊</button>
+      <button class="chip" id="btn-saltar">Saltar ⏭</button>
+    </div>
+    <div class="intro-progreso" aria-hidden="true"><i id="intro-barra"></i></div>
+  </section>
+
+  <!-- ================= APP ================= -->
+  <main id="app" class="app" hidden>
+    <div class="guirnalda" aria-hidden="true"></div>
+
+    <header class="hero">
+      <p class="pixel neon-amarillo hero-sub">Amigo secreto, juegos,<br>chocolatada y mucho más...</p>
+      <h1 class="titulo-grunge">La Foraneada <span>2.0</span></h1>
+      <p class="marker rojo hero-evento">Evento de Navidad</p>
+
+      <div class="contador" id="contador" aria-live="polite">
+        <div><b id="c-dias">--</b><small>días</small></div>
+        <div><b id="c-horas">--</b><small>horas</small></div>
+        <div><b id="c-min">--</b><small>min</small></div>
+        <div><b id="c-seg">--</b><small>seg</small></div>
+      </div>
+      <p class="contador-nota" id="contador-nota">Cargando...</p>
+    </header>
+
+    <div id="demo-aviso" class="demo-aviso" hidden>
+      <b>Modo demo</b> — todavía no está conectada la base de datos, así que todo se guarda solo en tu navegador.
+      Prueba con el código <code>DEMO01</code>.
+    </div>
+
+    <!-- Panel principal: cambia según si ya entraste / creaste perfil -->
+    <section id="panel" class="panel" aria-live="polite"></section>
+
+    <section class="seccion" id="seccion-participantes" hidden>
+      <div class="seccion-titulo">
+        <h2 class="marker">Los que ya están</h2>
+        <span class="contador-pill" id="total-participantes">0</span>
+      </div>
+      <p class="seccion-desc">Toca una tarjeta para ver qué le gusta a cada uno. Así nadie regala medias por regalar.</p>
+      <div class="tendedero" id="lista-participantes"></div>
+    </section>
+
+    <section class="seccion info">
+      <div class="info-grid">
+        <article class="info-card">
+          <span class="info-emoji" aria-hidden="true">🎁</span>
+          <h3>Amigo secreto</h3>
+          <p id="info-monto">Entra con el código que te pasaron, arma tu perfil y espera al lunes.</p>
+        </article>
+        <article class="info-card">
+          <span class="info-emoji" aria-hidden="true">☕</span>
+          <h3>Chocolatada</h3>
+          <p>Chocolate calientito para compartir entre todos.</p>
+        </article>
+        <article class="info-card">
+          <span class="info-emoji" aria-hidden="true">🎲</span>
+          <h3>Juegos</h3>
+          <p>Juegos y dinámicas para pasarla bien. Ven con ganas.</p>
+        </article>
+      </div>
+      <p class="info-fecha" id="info-fecha" hidden></p>
+    </section>
+
+    <section class="seccion auspician">
+      <h2 class="pixel">Auspician</h2>
+      <div class="logos">
+        <img src="/img/auspiciadores/cinnamon-room.jpg" alt="Cinnamon Room">
+        <img src="/img/auspiciadores/pasion-criolla.jpg" alt="Pasión Criolla">
+        <img src="/img/auspiciadores/agrosol.jpg" alt="Agrosol">
+        <img src="/img/auspiciadores/coca-cola.jpg" alt="Coca-Cola">
+        <img src="/img/auspiciadores/villazon.jpg" alt="Gobierno Autónomo Municipal de Villazón">
+      </div>
+    </section>
+
+    <footer class="pie">
+      <button class="link-suave" id="btn-ver-video">▶ Ver el video otra vez</button>
+      <span>La Foraneada 2.0 · 2026</span>
+    </footer>
+  </main>
+
+  <!-- Modal de perfil -->
+  <dialog id="modal" class="modal">
+    <div id="modal-contenido"></div>
+    <form method="dialog"><button class="modal-cerrar" aria-label="Cerrar">✕</button></form>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
