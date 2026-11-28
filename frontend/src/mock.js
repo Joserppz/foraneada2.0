@@ -61,6 +61,8 @@ function save(s) {
 }
 
 const norm = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+// en el panel, la fila de alguien ya registrado se identifica por su id (no por su código)
+const codigoDeRef = (s, ref) => s.participantes.find((p) => p.id === ref)?.codigo || norm(ref);
 const perfil = (p) => p && {
   id: p.id, nombre: p.nombre, apodo: p.apodo, foto: p.foto, me_gusta: p.me_gusta,
   no_regalar: p.no_regalar, talla: p.talla, deseos: p.deseos || [],
@@ -196,18 +198,21 @@ const fns = {
       ajustes: s.ajustes, ahora: ahoraIso(), sorteo_hecho: s.sorteo.length > 0,
       codigos: s.codigos.map((c) => {
         const p = s.participantes.find((x) => x.codigo === c.codigo);
-        const { comprobante, ...resto } = c;
-        return { ...resto, tiene_comprobante: !!comprobante, nombre: p?.nombre ?? null, foto: !!p?.foto };
+        const { comprobante, codigo, ...resto } = c;
+        return {
+          ...resto, ref: p ? p.id : codigo, codigo: p ? null : codigo,
+          tiene_comprobante: !!comprobante, nombre: p?.nombre ?? null, foto: !!p?.foto,
+        };
       }),
     };
   },
   admin_comprobante(s, { p_clave, p_codigo }) {
     admin(s, p_clave);
-    return s.codigos.find((k) => k.codigo === norm(p_codigo))?.comprobante || '';
+    return s.codigos.find((k) => k.codigo === codigoDeRef(s, p_codigo))?.comprobante || '';
   },
   admin_revisar_pago(s, { p_clave, p_codigo, p_aprobar, p_nota }) {
     admin(s, p_clave);
-    const c = s.codigos.find((k) => k.codigo === norm(p_codigo));
+    const c = s.codigos.find((k) => k.codigo === codigoDeRef(s, p_codigo));
     if (!c) throw new Error('Ese código no existe');
     if (!p_aprobar && s.participantes.some((p) => p.codigo === c.codigo)) {
       throw new Error('Esta persona ya creó su perfil. Si no pagó, borra su código.');
@@ -233,8 +238,9 @@ const fns = {
   admin_borrar_codigo(s, { p_clave, p_codigo }) {
     admin(s, p_clave);
     if (s.sorteo.length) throw new Error('Ya se hizo el sorteo. Reinícialo antes de borrar a alguien.');
-    s.codigos = s.codigos.filter((c) => c.codigo !== norm(p_codigo));
-    s.participantes = s.participantes.filter((p) => p.codigo !== norm(p_codigo));
+    const cod = codigoDeRef(s, p_codigo);
+    s.codigos = s.codigos.filter((c) => c.codigo !== cod);
+    s.participantes = s.participantes.filter((p) => p.codigo !== cod);
     return null;
   },
   admin_guardar_ajustes(s, { p_clave, p_datos }) {

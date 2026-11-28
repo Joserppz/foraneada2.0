@@ -263,6 +263,16 @@ begin
   return c;  -- 8 caracteres: más de un billón de combinaciones
 end $$;
 
+-- En el panel, el código de alguien que YA armó su perfil no se muestra (así ni el
+-- organizador puede entrar como otra persona y ver a quién le tocó). Para las acciones
+-- sobre esa fila se usa una referencia: el id del participante.
+create or replace function privado.codigo_de_ref(p_ref text) returns text
+language sql stable as $$
+  select coalesce(
+    (select codigo from privado.participantes where id::text = btrim(coalesce(p_ref, ''))),
+    privado.norm(p_ref))
+$$;
+
 create or replace function privado.pago_json(c privado.codigos) returns jsonb
 language sql stable as $$
   select jsonb_build_object('estado', c.pago_estado, 'nota', c.pago_nota,
@@ -512,7 +522,9 @@ begin
     'sorteo_hecho', exists (select 1 from privado.sorteo),
     'codigos', coalesce((
       select jsonb_agg(jsonb_build_object(
-          'codigo', c.codigo, 'etiqueta', c.etiqueta, 'creado_en', c.creado_en,
+          'ref', coalesce(p.id::text, c.codigo),
+          'codigo', case when p.id is null then c.codigo end,
+          'etiqueta', c.etiqueta, 'creado_en', c.creado_en,
           'usado_en', c.usado_en, 'nombre', p.nombre, 'foto', p.foto <> '',
           'pago_estado', c.pago_estado, 'pago_nota', c.pago_nota,
           'comprobante_en', c.comprobante_en, 'tiene_comprobante', c.comprobante <> '')
@@ -524,7 +536,7 @@ create or replace function public.admin_comprobante(p_clave text, p_codigo text)
 language plpgsql security definer set search_path = privado, public as $$
 begin
   perform privado.exigir_admin(p_clave);
-  return (select comprobante from privado.codigos where codigo = privado.norm(p_codigo));
+  return (select comprobante from privado.codigos where codigo = privado.codigo_de_ref(p_codigo));
 end $$;
 
 -- Aprobar o rechazar un pago (también sirve para marcar como pagado a quien pagó en efectivo)
@@ -533,14 +545,14 @@ returns void
 language plpgsql security definer set search_path = privado, public as $$
 begin
   perform privado.exigir_admin(p_clave);
-  if not p_aprobar and exists (select 1 from privado.participantes where codigo = privado.norm(p_codigo)) then
+  if not p_aprobar and exists (select 1 from privado.participantes where codigo = privado.codigo_de_ref(p_codigo)) then
     raise exception 'Esta persona ya creó su perfil. Si no pagó, borra su código.';
   end if;
   update privado.codigos set
     pago_estado = case when p_aprobar then 'aprobado' else 'rechazado' end,
     pago_nota = case when p_aprobar then '' else left(btrim(coalesce(p_nota, '')), 200) end,
     pago_revisado_en = now()
-  where codigo = privado.norm(p_codigo);
+  where codigo = privado.codigo_de_ref(p_codigo);
   if not found then raise exception 'Ese código no existe'; end if;
 end $$;
 
@@ -567,7 +579,7 @@ begin
   if exists (select 1 from privado.sorteo) then
     raise exception 'Ya se hizo el sorteo. Reinícialo antes de borrar a alguien.';
   end if;
-  delete from privado.codigos where codigo = privado.norm(p_codigo);
+  delete from privado.codigos where codigo = privado.codigo_de_ref(p_codigo);
 end $$;
 
 create or replace function public.admin_guardar_ajustes(p_clave text, p_datos jsonb) returns void

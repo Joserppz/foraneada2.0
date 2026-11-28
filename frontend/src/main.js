@@ -2,7 +2,7 @@ import { api, DEMO, WHATSAPP_ORGANIZADOR, EVENTO, LS_TOKEN_ADMIN, formatoCodigo 
 import { $, $$, esc, fechaBonita, toast, comprimirFoto, avatar, nieve, confeti } from './util.js';
 
 const LS_CODIGO = 'foraneada_codigo';
-const LS_INTRO = 'foraneada_intro_visto';
+const LS_INTRO = 'foraneada_intro_visto_v2'; // v2: video nuevo, todos lo ven una vez
 const LS_ABIERTO = 'foraneada_regalo_abierto';
 const SS_SCROLL = 'foraneada_scroll';
 const SS_EDITANDO = 'foraneada_editando';
@@ -774,16 +774,16 @@ async function iniciar() {
   setInterval(cargarEstado, 5 * 60 * 1000);
   // la lista de los que ya están se actualiza sola (si ya estás confirmado)
   setInterval(() => { if (st.pago?.estado === 'aprobado' && !document.hidden) cargarLista(); }, 60 * 1000);
-  // ?codigo=ABCD2345 en el enlace entra directo (útil para mandarlo por WhatsApp)
-  const delLink = params.get('codigo');
-  const guardado = delLink || lsGet(LS_CODIGO);
+  // Por seguridad, un código en el enlace (?codigo=...) se IGNORA: nadie entra a una
+  // cuenta solo por abrir un link. Se entra escribiendo el código, y ese celular lo recuerda.
+  if (params.has('codigo')) history.replaceState(null, '', location.pathname);
+  const guardado = lsGet(LS_CODIGO);
   if (guardado) {
     try {
       await entrar(guardado);
     } catch {
       salir();
     }
-    if (delLink) history.replaceState(null, '', location.pathname);
   } else {
     renderPanel();
   }

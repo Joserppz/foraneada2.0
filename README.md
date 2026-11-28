@@ -94,8 +94,9 @@ video-papa-noel/         → script que generó el disfraz del video (no se publ
 2. En **Crear códigos** escribe un nombre por línea (las 15 personas) → **Generar códigos**.
 3. Tu QR ya viene puesto (`frontend/public/img/qr-pago.png`). Si cambia, súbelo en
    **Ajustes → Subir QR**. Ahí también pones el costo (Bs 30) e instrucciones opcionales.
-4. A cada uno mándale su código con el botón **WhatsApp**. El mensaje ya lleva un link
-   que entra directo con su código y explica los pasos.
+4. A cada uno mándale su código con el botón **WhatsApp**. El mensaje lleva el link de la página
+   y el código aparte: abrir el link **no** entra a ninguna cuenta, hay que escribir el código.
+   Cada celular recuerda la sesión después de la primera vez.
 5. Cuando alguien sube su comprobante aparece en **Pagos por revisar**: ábrelo, revisa que
    el depósito te llegó y toca **Aprobar** (o **Rechazar** con un motivo que la persona verá).
    Si alguien te paga en efectivo, usa **Pagó en efectivo** en su fila.
@@ -110,6 +111,22 @@ Si se suma alguien más, solo crea otro código. Cuando llegue la hora (o si das
 el registro se cierra solo.
 
 ---
+
+## Empezar desde cero (antes de mandar el link oficial)
+
+En Supabase → **SQL Editor** → pega `backend/reiniciar.sql` → **Run**. Borra los códigos,
+pagos, perfiles y el sorteo de prueba; mantiene tu código de admin y tu QR, y vuelve a dejar la
+revelación el lunes 30 de noviembre a las 00:00.
+
+## Seguridad
+
+- Las tablas están en un esquema privado con RLS: con las llaves públicas no se pueden leer.
+- Nadie puede ver a quién le tocó a otro: el servidor solo te devuelve **tu** amigo secreto,
+  y solo después de la hora de revelar.
+- El panel de admin no guarda el sorteo y **oculta el código** de quien ya armó su perfil,
+  así que ni el organizador puede entrar como otra persona desde la página.
+- Los códigos son de 8 caracteres al azar y se bloquea a quien haga muchos intentos fallidos.
+- El código de admin no está en la página: se comprueba en el servidor.
 
 ## Probarlo en tu compu
 
@@ -137,23 +154,9 @@ Atajo útil: `/?sinvideo` salta el video (para pruebas).
 
 ## El video
 
-`frontend/public/video/foraneada-santa.mp4` se generó desde el video original con
-`video-papa-noel/video/santa.py`, que usa MediaPipe para detectar la cara y la ropa en cada cuadro:
+`frontend/public/video/foraneada-navidad.mp4` es el video de bienvenida (720×1280, calidad
+original, preparado para empezar a reproducirse rápido). Para cambiarlo, reemplaza ese archivo
+por otro `.mp4` con el mismo nombre. Se ve completo y centrado en cualquier pantalla.
 
-- gorro, bigote y barba que siguen la cara (la barba se mueve con la boca),
-- polera convertida en traje rojo de terciopelo con franja de piel blanca,
-- nieve, guirnalda de luces, tono cálido y viñeta.
-
-Para regenerarlo (necesita Python 3, ffmpeg y los modelos de MediaPipe en `video-papa-noel/models/`):
-
-```bash
-pip install mediapipe opencv-python-headless numpy
-```
-
-```bash
-python video-papa-noel/video/santa.py video_original.mp4 frontend/public/video/foraneada-santa.mp4
-```
-
-Los modelos se descargan de:
-- `face_landmarker.task` → https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
-- `selfie_multiclass.tflite` → https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
+`video-papa-noel/` tiene el script que hizo el primer disfraz de Papá Noel con MediaPipe
+(`video-papa-noel/video/santa.py`), por si se quiere volver a usar.

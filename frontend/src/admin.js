@@ -15,11 +15,14 @@ let ajustesSucio = false; // hay cambios sin guardar en Ajustes
 
 if (DEMO) $('#demo-aviso').hidden = false;
 
-const urlCodigo = (c) => `${location.origin}/?codigo=${encodeURIComponent(c)}`;
+// El enlace NO lleva el código: cada uno lo escribe al entrar (así, si otra persona
+// abre el enlace, no entra a la cuenta de nadie).
+const urlPagina = () => `${location.origin}/`;
 const mensaje = (c) =>
   `*La Foraneada 2.0 · Amigo Secreto*\n\n` +
   `${c.etiqueta ? `¡Hola ${c.etiqueta}! ` : ''}Tu código es: *${formatoCodigo(c.codigo)}*\n\n` +
-  `Entra aquí:\n${urlCodigo(c.codigo)}\n\n` +
+  `Entra aquí y escribe tu código:\n${urlPagina()}\n\n` +
+  `Es solo tuyo: no se lo pases a nadie (con él se entra a tu perfil).\n\n` +
   `1. Paga tu entrada (${datos?.ajustes?.monto_entrada || 'Bs 30'}) con el QR y sube tu comprobante\n` +
   `2. Cuando lo apruebe, arma tu perfil y tu lista de deseos\n` +
   `${datos?.ajustes?.revelar_en ? `3. El ${fechaBonita(datos.ajustes.revelar_en)} descubres a quién le regalas\n` : ''}` +
@@ -62,14 +65,14 @@ async function cargar() {
 }
 
 // ---------------------------------------------------------- comprobantes
-async function verComprobante(codigo) {
-  const c = datos.codigos.find((x) => x.codigo === codigo);
+async function verComprobante(ref) {
+  const c = datos.codigos.find((x) => x.ref === ref);
   $('#modal-contenido').innerHTML = '<p class="a-desc">Cargando comprobante...</p>';
   $('#modal').showModal();
   try {
-    const img = await api.admin.comprobante(clave, codigo);
+    const img = await api.admin.comprobante(clave, ref);
     $('#modal-contenido').innerHTML = `
-      <h3 class="marker comp-titulo">${esc(c.etiqueta || 'Sin nombre')} · <span class="pixel">${esc(formatoCodigo(c.codigo))}</span></h3>
+      <h3 class="marker comp-titulo">${esc(c.etiqueta || 'Sin nombre')} · <span class="pixel">${c.codigo ? esc(formatoCodigo(c.codigo)) : 'registrado'}</span></h3>
       ${c.comprobante_en ? `<p class="a-desc">Subido el ${esc(fechaBonita(c.comprobante_en))}</p>` : ''}
       ${img ? `<a href="${esc(img)}" target="_blank" rel="noopener"><img class="comp-img" src="${esc(img)}" alt="Comprobante de ${esc(c.etiqueta)}"></a>`
             : '<p class="a-desc">No subió comprobante.</p>'}
@@ -78,21 +81,21 @@ async function verComprobante(codigo) {
         ${c.pago_estado !== 'aprobado' ? '<button class="btn btn-verde" id="m-aprobar">Aprobar pago</button>' : ''}
         ${c.pago_estado !== 'rechazado' ? '<button class="btn btn-fantasma" id="m-rechazar">Rechazar</button>' : ''}
       </div>`}`;
-    $('#m-aprobar')?.addEventListener('click', () => revisar(codigo, true));
-    $('#m-rechazar')?.addEventListener('click', () => revisar(codigo, false));
+    $('#m-aprobar')?.addEventListener('click', () => revisar(ref, true));
+    $('#m-rechazar')?.addEventListener('click', () => revisar(ref, false));
   } catch (e) {
     $('#modal-contenido').innerHTML = `<p class="error">${esc(e.message)}</p>`;
   }
 }
 
-async function revisar(codigo, aprobar) {
+async function revisar(ref, aprobar) {
   let nota = '';
   if (!aprobar) {
     nota = prompt('¿Por qué lo rechazas? (lo verá la persona)', 'No me llegó el depósito');
     if (nota === null) return;
   }
   try {
-    await api.admin.revisarPago(clave, codigo, aprobar, nota);
+    await api.admin.revisarPago(clave, ref, aprobar, nota);
     toast(aprobar ? 'Pago aprobado' : 'Pago rechazado', aprobar ? 'bien' : '');
     if ($('#modal').open) $('#modal').close();
     cargar();
@@ -103,17 +106,18 @@ async function revisar(codigo, aprobar) {
 function filaCodigo(c, modo = 'normal') {
   const [estado, cls] = estadoCodigo(c);
   const acciones = modo === 'revisar'
-    ? `<button class="btn btn-chico btn-verde" data-ver="${esc(c.codigo)}">Ver comprobante</button>`
+    ? `<button class="btn btn-chico btn-verde" data-ver="${esc(c.ref)}">Ver comprobante</button>`
     : `
+      ${c.codigo ? `
       <a class="btn btn-chico btn-wsp" href="https://wa.me/?text=${encodeURIComponent(mensaje(c))}" target="_blank" rel="noopener">WhatsApp</a>
-      <button class="btn btn-chico btn-fantasma" data-copiar="${esc(c.codigo)}">Copiar</button>
-      ${c.tiene_comprobante ? `<button class="btn btn-chico btn-fantasma" data-ver="${esc(c.codigo)}" title="Ver comprobante">Comprobante</button>` : ''}
-      ${c.pago_estado !== 'aprobado' ? `<button class="btn btn-chico btn-fantasma" data-pagado="${esc(c.codigo)}" title="Marcar como pagado (efectivo)">Pagó en efectivo</button>` : ''}
-      <button class="btn btn-chico btn-borrar" data-borrar="${esc(c.codigo)}" aria-label="Borrar ${esc(c.codigo)}" title="Borrar">&times;</button>`;
+      <button class="btn btn-chico btn-fantasma" data-copiar="${esc(c.ref)}">Copiar</button>` : ''}
+      ${c.tiene_comprobante ? `<button class="btn btn-chico btn-fantasma" data-ver="${esc(c.ref)}" title="Ver comprobante">Comprobante</button>` : ''}
+      ${c.pago_estado !== 'aprobado' ? `<button class="btn btn-chico btn-fantasma" data-pagado="${esc(c.ref)}" title="Marcar como pagado (efectivo)">Pagó en efectivo</button>` : ''}
+      <button class="btn btn-chico btn-borrar" data-borrar="${esc(c.ref)}" aria-label="Borrar ${esc(c.etiqueta || 'código')}" title="Borrar">&times;</button>`;
   return `
     <div class="fila-codigo ${cls}">
       <div class="fc-info">
-        <span class="fc-codigo">${esc(formatoCodigo(c.codigo))}</span>
+        <span class="fc-codigo ${c.codigo ? '' : 'oculto'}">${c.codigo ? esc(formatoCodigo(c.codigo)) : '••••-••••'}</span>
         <span class="fc-etiqueta">${esc(c.etiqueta || 'Sin nombre')}</span>
         <span class="fc-estado">${estado}</span>
       </div>
@@ -159,16 +163,16 @@ function render() {
 
   $$('[data-ver]').forEach((b) => b.addEventListener('click', () => verComprobante(b.dataset.ver)));
   $$('[data-pagado]').forEach((b) => b.addEventListener('click', () => {
-    const c = cods.find((x) => x.codigo === b.dataset.pagado);
-    if (confirm(`¿Marcar a ${c.etiqueta || c.codigo} como que ya pagó (por ejemplo en efectivo)?`)) revisar(c.codigo, true);
+    const c = cods.find((x) => x.ref === b.dataset.pagado);
+    if (confirm(`¿Marcar a ${c.etiqueta || formatoCodigo(c.codigo)} como que ya pagó (por ejemplo en efectivo)?`)) revisar(c.ref, true);
   }));
-  $$('[data-copiar]').forEach((b) => b.addEventListener('click', () => copiar(mensaje(cods.find((c) => c.codigo === b.dataset.copiar)))));
+  $$('[data-copiar]').forEach((b) => b.addEventListener('click', () => copiar(mensaje(cods.find((c) => c.ref === b.dataset.copiar)))));
   $$('[data-borrar]').forEach((b) => b.addEventListener('click', async () => {
-    const c = cods.find((x) => x.codigo === b.dataset.borrar);
+    const c = cods.find((x) => x.ref === b.dataset.borrar);
     const extra = c.nombre ? `\n\nOJO: ${c.nombre} ya creó su perfil y se borrará también.` : '';
-    if (!confirm(`¿Borrar el código ${c.codigo} (${c.etiqueta || 'sin nombre'})?${extra}`)) return;
+    if (!confirm(`¿Borrar el código de ${c.etiqueta || 'sin nombre'}?${extra}`)) return;
     try {
-      await api.admin.borrarCodigo(clave, c.codigo);
+      await api.admin.borrarCodigo(clave, c.ref);
       toast('Código borrado');
       cargar();
     } catch (e) { toast(e.message, 'mal'); }
@@ -246,7 +250,8 @@ $('#form-codigos').addEventListener('submit', (e) => {
 $('#btn-uno').addEventListener('click', () => crear(['']));
 
 $('#btn-copiar-todos').addEventListener('click', () => {
-  const txt = datos.codigos.map((c) => `${c.etiqueta || 'Sin nombre'}: ${formatoCodigo(c.codigo)} - ${urlCodigo(c.codigo)}`).join('\n');
+  const txt = datos.codigos.filter((c) => c.codigo)
+    .map((c) => `${c.etiqueta || 'Sin nombre'}: ${formatoCodigo(c.codigo)}`).join('\n') + `\n\nPágina: ${urlPagina()}`;
   copiar(txt);
 });
 
