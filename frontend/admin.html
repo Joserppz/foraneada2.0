@@ -24,15 +24,17 @@
     </header>
 
     <div id="demo-aviso" class="demo-aviso" hidden>
-      <b>Modo demo</b> — la clave es <code>admin</code>. Conecta Supabase para usarlo de verdad.
+      <b>Modo demo</b> — usuario <code>demo</code>, contraseña <code>demo</code>. Conecta Supabase para usarlo de verdad.
     </div>
 
     <!-- login -->
     <section id="login" class="a-card login-card">
       <h2 class="marker">Solo para el organizador</h2>
-      <form id="form-login">
-        <label class="sr-only" for="clave">Clave de admin</label>
-        <input id="clave" type="password" autocomplete="current-password" placeholder="Clave de admin" required>
+      <form id="form-login" class="form-login">
+        <label class="sr-only" for="usuario">Usuario</label>
+        <input id="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Usuario" required>
+        <label class="sr-only" for="clave">Contraseña</label>
+        <input id="clave" type="password" autocomplete="current-password" placeholder="Contraseña" required>
         <button class="btn btn-rojo">Entrar</button>
       </form>
       <p class="error" id="error-login" role="alert"></p>
@@ -94,9 +96,6 @@
             <label>Instrucciones de pago (opcional)
               <textarea name="pago_instrucciones" maxlength="400" rows="2" placeholder="Ej: Banco Unión · a nombre de José R. · pon tu nombre en la glosa"></textarea>
             </label>
-            <label>Monto sugerido del regalo
-              <input name="monto_regalo" maxlength="60" placeholder="Ej: Bs 50">
-            </label>
             <label>Fecha y lugar del evento
               <input name="fecha_evento" maxlength="120" placeholder="Ej: Viernes 5 de dic, 18:00 · Patio central">
             </label>
@@ -116,16 +115,18 @@
             <p>A la hora de revelar, la primera persona que abre la página dispara el sorteo automáticamente:
               se mezcla a todos y cada uno le regala al siguiente, formando un solo círculo
               (nadie se saca a sí mismo y no hay parejas que se regalen entre ellas).</p>
+            <p>Es totalmente al azar: no importa el orden en que se registraron. A cada uno le toca otra persona distinta, nadie se repite y nadie se saca a sí mismo.</p>
             <p>Si sorteas antes, el resultado igual queda oculto hasta la hora. <b>Ni tú desde este panel puedes ver quién le toca a quién.</b></p>
+            <p>Puedes <b>reiniciar el sorteo cuando quieras</b> (por si algo sale mal). Si la hora de revelar ya pasó, se vuelve a sortear apenas alguien abra la página, y todos ven su nuevo amigo.</p>
             <p>Al sortear se cierra el registro automáticamente.</p>
           </details>
         </section>
       </div>
 
       <section class="a-card">
-        <h2 class="marker">Cambiar clave de admin</h2>
+        <h2 class="marker">Cambiar contraseña de admin</h2>
         <form id="form-clave" class="fila">
-          <input type="password" id="nueva-clave" minlength="6" placeholder="Nueva clave (mín. 6)" autocomplete="new-password" required>
+          <input type="password" id="nueva-clave" minlength="6" placeholder="Nueva contraseña (mín. 6)" autocomplete="new-password" required>
           <button class="btn btn-fantasma">Cambiar</button>
         </form>
       </section>

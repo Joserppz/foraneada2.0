@@ -205,6 +205,23 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
   transition: opacity .8s ease .1s, transform .8s ease .1s;
 }
 .app.visible { opacity: 1; transform: none; }
+.app.sin-animacion { transition: none; }
+.app { position: relative; }
+
+/* botón del organizador, arriba a la derecha */
+.btn-admin {
+  position: absolute; top: 12px; right: 16px; z-index: 5;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: .4rem .85rem;
+  border-radius: 999px;
+  background: rgba(8, 20, 15, .8);
+  border: 1px solid rgba(255, 255, 255, .22);
+  color: var(--crema);
+  font-weight: 800; font-size: .85rem;
+  text-decoration: none;
+  backdrop-filter: blur(6px);
+}
+.btn-admin:hover { border-color: var(--amarillo); color: var(--amarillo); }
 
 /* guirnalda de luces */
 .guirnalda {
@@ -300,7 +317,7 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
 
 /* ---- ticket de entrada ---- */
 .ticket {
-  display: grid; grid-template-columns: 64px 1fr;
+  display: grid; grid-template-columns: 64px minmax(0, 1fr);
   max-width: 620px; margin: 0 auto;
   background: var(--crema);
   color: var(--tinta);
@@ -332,6 +349,18 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
 .form-codigo input::placeholder { color: #c9bfae; }
 .form-codigo input:focus { outline: 3px solid var(--verde); outline-offset: 2px; }
 .error { color: var(--rojo); font-weight: 800; margin: .6rem 0 0; min-height: 1.2em; }
+.form-codigo.con-pin input[readonly] { background: var(--crema-2); color: var(--tinta-suave); }
+.input-pin { letter-spacing: .5em !important; flex: 0 1 150px !important; }
+.ticket-pie {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-top: 10px; padding-top: 12px;
+  border-top: 2px dashed #dccfb3;
+  color: var(--tinta-suave); font-weight: 700; font-size: .92rem;
+}
+.ticket-pie .link-suave { margin: 0; color: var(--tinta-suave); }
+.btn-wsp { background: #25d366; color: #073b1c; text-decoration: none; box-shadow: 0 3px 0 #149447; }
+.btn-wsp:hover { filter: brightness(1.05); }
+.ticket .aviso { margin-bottom: 12px; color: var(--tinta); }
 
 /* ---- hoja de papel (formulario) ---- */
 .papel {
@@ -540,6 +569,7 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
 }
 .polaroid {
   position: relative;
+  margin: 0;
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   padding: 10px 10px 12px;
   border: 0;
@@ -549,7 +579,7 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
   transform: rotate(var(--giro));
   transition: transform .2s ease;
 }
-.polaroid:hover, .polaroid:focus-visible { transform: rotate(0) scale(1.06); z-index: 2; outline: none; }
+.polaroid:hover { transform: rotate(0) scale(1.04); z-index: 2; }
 .polaroid .avatar { width: 100%; height: auto; aspect-ratio: 1; border-radius: 2px; }
 .polaroid .avatar-vacio { font-size: 2.2rem; }
 .polaroid-nombre { font-family: var(--f-marker); font-size: 1.05rem; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
@@ -732,6 +762,10 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
 
 /* lista de deseos */
 .campo-deseos { display: flex; flex-direction: column; gap: 4px; }
+.campo-pin input { max-width: 220px; letter-spacing: .4em; font-family: var(--f-pixel); }
+.campo-pin .ayuda { font-weight: 600; }
+.codigo-mio { font-size: .82rem; color: var(--tinta-suave); margin: 0 0 .6rem; }
+.codigo-mio code { background: var(--tinta); color: var(--amarillo); padding: .1em .45em; border-radius: 4px; }
 .etiqueta-campo { font-weight: 900; font-size: 1rem; }
 .ayuda { font-size: .85rem; color: var(--tinta-suave); margin-bottom: 4px; }
 .deseos-lista { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
@@ -792,10 +826,14 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
 @media (max-width: 600px) {
   #form-perfil { grid-template-columns: 1fr; }
   .campos { grid-template-columns: 1fr; }
-  .ticket { grid-template-columns: 40px 1fr; }
+  .ticket { grid-template-columns: 40px minmax(0, 1fr); }
   .ticket-lado span { font-size: .75rem; }
   .ticket-cuerpo { padding: 18px 16px 14px; }
   .form-codigo .btn { flex: 1 1 100%; }
+  .ticket-pie { justify-content: center; text-align: center; }
+  .input-pin { flex: 1 1 100% !important; }
+  .ticket-pie .btn-wsp { width: 100%; }
+  .hero { padding-top: 22px; }
   .pago-grid { grid-template-columns: 1fr; }
   .qr-marco { max-width: 260px; margin: 0 auto; }
   .deseo-nuevo { grid-template-columns: 1fr; }

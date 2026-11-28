@@ -130,3 +130,12 @@
   .stats { grid-template-columns: repeat(2, 1fr); }
   .stats .stat:first-child { grid-column: 1 / -1; }
 }
+
+.form-login { display: grid; gap: 10px; }
+.form-login input { width: 100%; }
+.qr-preview { position: relative; }
+.qr-defecto {
+  position: absolute; bottom: 2px; left: 0; right: 0;
+  text-align: center; font-size: .65rem; font-weight: 800;
+  background: rgba(255, 255, 255, .85); color: var(--tinta-suave);
+}

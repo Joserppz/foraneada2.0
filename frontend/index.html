@@ -48,6 +48,9 @@
 
   <!-- ================= APP ================= -->
   <main id="app" class="app" hidden>
+    <a class="btn-admin" href="/admin.html" title="Panel del organizador">
+      <span aria-hidden="true">🔑</span> Admin
+    </a>
     <div class="guirnalda" aria-hidden="true"></div>
 
     <header class="hero">
@@ -66,7 +69,7 @@
 
     <div id="demo-aviso" class="demo-aviso" hidden>
       <b>Modo demo</b> — todavía no está conectada la base de datos, así que todo se guarda solo en tu navegador.
-      Prueba con el código <code>DEMO01</code> y aprueba tu pago en <a href="/admin.html">/admin</a> (clave <code>admin</code>).
+      Prueba con el código <code>DEMO-0001</code> y aprueba tu pago en el admin (usuario <code>demo</code>, contraseña <code>demo</code>).
     </div>
 
     <!-- Panel principal: cambia según si ya entraste / creaste perfil -->
@@ -77,7 +80,7 @@
         <h2 class="marker">Los que ya están</h2>
         <span class="contador-pill" id="total-participantes">0</span>
       </div>
-      <p class="seccion-desc">Toca una tarjeta para ver qué le gusta a cada uno. Así nadie regala medias por regalar.</p>
+      <p class="seccion-desc">Ellos ya armaron su perfil. Lo que le gusta a cada uno se descubre en el sorteo 🤫</p>
       <div class="tendedero" id="lista-participantes"></div>
     </section>
 
@@ -108,7 +111,7 @@
             <circle cx="104" cy="20" r="3" fill="#ffe45c"/><circle cx="14" cy="22" r="2.5" fill="#ffe45c"/>
           </svg>
           <h3>Amigo secreto</h3>
-          <p id="info-monto">Se revela el lunes a las 00:00. ¡No le cuentes a nadie!</p>
+          <p>Busca el mejor regalo para sorprender a quien te toque 🎁</p>
         </article>
         <article class="info-card">
           <span class="cinta-mini" aria-hidden="true"></span>
@@ -162,12 +165,6 @@
       <span>La Foraneada 2.0 · 2026</span>
     </footer>
   </main>
-
-  <!-- Modal de perfil -->
-  <dialog id="modal" class="modal">
-    <div id="modal-contenido"></div>
-    <form method="dialog"><button class="modal-cerrar" aria-label="Cerrar">✕</button></form>
-  </dialog>
 
   <script type="module" src="/src/main.js"></script>
 </body>

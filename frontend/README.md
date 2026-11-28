@@ -15,4 +15,4 @@ Variables (en Vercel o en un archivo `.env`, ver `.env.example`):
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 
-Sin ellas funciona en **modo demo** (código `DEMO01`, clave de admin `admin`; aprueba el pago en `/admin.html`).
+Sin ellas funciona en **modo demo** (código `DEMO-0001`, admin `demo` / `demo`; aprueba el pago en `/admin.html`).

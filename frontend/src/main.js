@@ -1,15 +1,21 @@
-import { api, DEMO } from './api.js';
+import { api, DEMO, WHATSAPP_ORGANIZADOR, formatoCodigo } from './api.js';
 import { $, $$, esc, fechaBonita, toast, comprimirFoto, avatar, nieve, confeti } from './util.js';
 
 const LS_CODIGO = 'foraneada_codigo';
+const LS_PIN = 'foraneada_pin';
+const LS_INTRO = 'foraneada_intro_visto';
 const LS_ABIERTO = 'foraneada_regalo_abierto';
+const SS_SCROLL = 'foraneada_scroll';
+const SS_EDITANDO = 'foraneada_editando';
 
 const st = {
   estado: null,
   offset: 0,       // diferencia entre la hora del servidor y la del celular
   codigo: null,
+  pin: '',
   pago: null,      // { estado: sin|pendiente|aprobado|rechazado, nota }
   perfil: null,
+  necesitaPin: false,
   amigo: null,     // respuesta de mi_amigo
   lista: [],
   editando: false,
@@ -18,34 +24,59 @@ let vigilaPago = null;
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* nada */ } };
+const ssGet = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
+const ssSet = (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { /* nada */ } };
 const ahora = () => Date.now() + st.offset;
 const revelado = () => st.estado && ahora() >= Date.parse(st.estado.revelar_en);
 const montoEntrada = () => st.estado?.monto_entrada || 'Bs 30';
+const linkPedirCodigo = () => `https://wa.me/${WHATSAPP_ORGANIZADOR}?text=${encodeURIComponent(
+  '¡Hola! 🎄 Quiero mi código para el amigo secreto de La Foraneada 2.0.\nMi nombre es: ')}`;
+const linkAyuda = (txt) => `https://wa.me/${WHATSAPP_ORGANIZADOR}?text=${encodeURIComponent(txt)}`;
 
 // ======================================================= INTRO
 const intro = $('#intro');
 const video = $('#video');
 const videoFondo = $('#video-fondo');
 const app = $('#app');
+let ocultarIntroTimer;
+
+function mostrarVelo(texto) {
+  $('#intro-velo').classList.remove('oculto');
+  $('#intro-controles').hidden = true;
+  if (texto) $('#btn-play span:last-child').textContent = texto;
+}
 
 function reproducirIntro() {
+  clearTimeout(ocultarIntroTimer);
+  intro.hidden = false;
+  intro.classList.remove('saliendo');
   $('#intro-velo').classList.add('oculto');
   $('#intro-controles').hidden = false;
-  video.currentTime = 0;
-  videoFondo.currentTime = 0;
+  // si el video quedó trabado o con error, se vuelve a cargar
+  if (video.error || video.readyState === 0 || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) video.load();
+  try { video.currentTime = 0; videoFondo.currentTime = 0; } catch { /* aún no cargó */ }
   video.muted = false;
   $('#btn-sonido').textContent = '🔊';
-  video.play().catch(() => { video.muted = true; video.play(); $('#btn-sonido').textContent = '🔇'; });
+  video.play()
+    .catch(() => { video.muted = true; $('#btn-sonido').textContent = '🔇'; return video.play(); })
+    .catch(() => mostrarVelo('Toca para reproducir'));
   videoFondo.play().catch(() => {});
 }
 
-function terminarIntro() {
+function terminarIntro(animado = true) {
+  clearTimeout(ocultarIntroTimer);
   video.pause();
   videoFondo.pause();
-  intro.classList.add('saliendo');
+  lsSet(LS_INTRO, '1');
   app.hidden = false;
+  if (!animado) {
+    intro.hidden = true;
+    app.classList.add('visible', 'sin-animacion');
+    return;
+  }
+  intro.classList.add('saliendo');
   requestAnimationFrame(() => app.classList.add('visible'));
-  setTimeout(() => {
+  ocultarIntroTimer = setTimeout(() => {
     intro.hidden = true;
     intro.classList.remove('saliendo');
   }, 900);
@@ -53,22 +84,22 @@ function terminarIntro() {
 }
 
 function volverAVerIntro() {
-  intro.hidden = false;
-  app.classList.remove('visible');
-  setTimeout(() => { app.hidden = true; }, 300);
+  app.classList.remove('visible', 'sin-animacion');
   reproducirIntro();
+  setTimeout(() => { if (!intro.hidden) app.hidden = true; }, 300);
 }
 
 $('#btn-play').addEventListener('click', reproducirIntro);
-$('#btn-entrar-directo').addEventListener('click', terminarIntro);
-$('#btn-saltar').addEventListener('click', terminarIntro);
+$('#btn-entrar-directo').addEventListener('click', () => terminarIntro());
+$('#btn-saltar').addEventListener('click', () => terminarIntro());
 $('#btn-ver-video').addEventListener('click', volverAVerIntro);
 $('#btn-sonido').addEventListener('click', () => {
   video.muted = !video.muted;
   $('#btn-sonido').textContent = video.muted ? '🔇' : '🔊';
   $('#btn-sonido').setAttribute('aria-label', video.muted ? 'Activar sonido' : 'Silenciar');
 });
-video.addEventListener('ended', terminarIntro);
+video.addEventListener('ended', () => terminarIntro());
+video.addEventListener('error', () => mostrarVelo('Reintentar'));
 video.addEventListener('timeupdate', () => {
   if (video.duration) $('#intro-barra').style.width = `${(video.currentTime / video.duration) * 100}%`;
   if (Math.abs(videoFondo.currentTime - video.currentTime) > 0.3) videoFondo.currentTime = video.currentTime;
@@ -76,6 +107,25 @@ video.addEventListener('timeupdate', () => {
 addEventListener('keydown', (e) => {
   if (!intro.hidden && e.key === 'Escape') terminarIntro();
 });
+
+// ======================================================= RECORDAR DÓNDE ESTABAS
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+let scrollPendiente = null;
+addEventListener('scroll', () => {
+  if (scrollPendiente) return;
+  scrollPendiente = requestAnimationFrame(() => {
+    scrollPendiente = null;
+    if (!app.hidden) ssSet(SS_SCROLL, String(Math.round(scrollY)));
+  });
+}, { passive: true });
+function restaurarScroll() {
+  const y = Number(ssGet(SS_SCROLL));
+  if (y > 0) requestAnimationFrame(() => window.scrollTo({ top: y }));
+}
+
+// borrador del formulario de perfil (para no perder lo escrito si se recarga)
+const claveBorrador = () => `foraneada_borrador_${st.codigo}`;
+const leerBorrador = () => { try { return JSON.parse(ssGet(claveBorrador())) || null; } catch { return null; } };
 
 // ======================================================= CONTADOR
 const dos = (n) => String(n).padStart(2, '0');
@@ -114,9 +164,6 @@ async function cargarEstado() {
     st.offset = Date.parse(st.estado.ahora) - (Date.now() - latencia);
     yaAvisado = revelado() && !!st.amigo?.listo;
     $('#info-entrada').textContent = montoEntrada();
-    if (st.estado.monto_regalo) {
-      $('#info-monto').innerHTML = `Regalo de <b>${esc(st.estado.monto_regalo)}</b> aprox. ¡Ni más ni menos!`;
-    }
     if (st.estado.fecha_evento) {
       $('#info-fecha').hidden = false;
       $('#info-fecha').innerHTML = `📍 ${esc(st.estado.fecha_evento)}`;
@@ -133,6 +180,7 @@ const panel = $('#panel');
 function renderPanel() {
   clearInterval(vigilaPago);
   if (!st.codigo) return renderLogin();
+  if (st.necesitaPin) return renderNuevoPin();
   if (!st.perfil && st.pago?.estado !== 'aprobado') return renderPago();
   if (!st.perfil || st.editando) return renderFormulario();
   return renderMiZona();
@@ -146,68 +194,135 @@ function htmlPasos(actual) {
     </li>`).join('')}</ol>`;
 }
 
-function renderLogin() {
+// ---------------------------------------------------------- entrar
+function renderLogin(codigoPrevio = '', pedirPin = false, mensaje = '') {
   panel.innerHTML = `
     <div class="tarjeta ticket entrar">
       <div class="ticket-lado" aria-hidden="true"><span>ADMIT ONE</span></div>
       <div class="ticket-cuerpo">
-        <h2 class="marker">¿Tienes tu código?</h2>
-        <p>El organizador te pasó un código de 6 letras. Con él pagas tu entrada,
-        armas tu perfil (<b>uno solo por código</b>) y el lunes descubres a quién le regalas.</p>
-        <form id="form-codigo" class="form-codigo" autocomplete="off">
+        <h2 class="marker">${pedirPin ? 'Ingresa tu PIN' : '¿Tienes tu código?'}</h2>
+        ${pedirPin
+          ? `<p class="aviso aviso-amarillo">🔒 ${esc(mensaje || 'Ya se creó un perfil con este código. Si es tuyo, ingresa tu PIN.')}</p>`
+          : `<p>Con tu código pagas la entrada, armas tu perfil (<b>uno solo por código</b>)
+             y el lunes descubres a quién le regalas.</p>`}
+        <form id="form-codigo" class="form-codigo ${pedirPin ? 'con-pin' : ''}" autocomplete="off">
           <label class="sr-only" for="input-codigo">Tu código</label>
           <input id="input-codigo" maxlength="9" inputmode="text" autocapitalize="characters"
-                 spellcheck="false" placeholder="ABC123" required>
+                 spellcheck="false" placeholder="ABCD-2345" required value="${esc(formatoCodigo(codigoPrevio))}" ${pedirPin ? 'readonly' : ''}>
+          ${pedirPin ? `
+          <label class="sr-only" for="input-pin">Tu PIN</label>
+          <input id="input-pin" class="input-pin" type="password" inputmode="numeric" pattern="[0-9]*"
+                 maxlength="6" placeholder="PIN" autocomplete="current-password" required>` : ''}
           <button class="btn btn-rojo" type="submit">Entrar</button>
         </form>
         <p class="error" id="error-codigo" role="alert"></p>
+        <div class="ticket-pie">
+          ${pedirPin
+            ? `<button type="button" class="link-suave" id="btn-otro">Usar otro código</button>
+               <a class="link-suave" target="_blank" rel="noopener" href="${linkAyuda(`¡Hola! Olvidé mi PIN de La Foraneada 2.0. Mi código es ${formatoCodigo(codigoPrevio)}`)}">Olvidé mi PIN</a>`
+            : `<span>¿No tienes código?</span>
+               <a class="btn btn-chico btn-wsp" target="_blank" rel="noopener" href="${linkPedirCodigo()}">
+                 <svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>
+                 Pedir mi código por WhatsApp
+               </a>`}
+        </div>
       </div>
     </div>`;
   const input = $('#input-codigo');
-  input.addEventListener('input', () => { input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+  input.addEventListener('input', () => {
+    const v = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    input.value = v.length > 4 && v.length === 8 ? `${v.slice(0, 4)}-${v.slice(4)}` : v;
+  });
+  $('#input-pin')?.addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
+  (pedirPin ? $('#input-pin') : null)?.focus();
+  $('#btn-otro')?.addEventListener('click', () => salir());
   $('#form-codigo').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = e.submitter || $('#form-codigo button');
+    const btn = $('#form-codigo button[type=submit]');
     btn.disabled = true;
     btn.textContent = '...';
     try {
-      await entrar(input.value);
+      await entrar(input.value, $('#input-pin')?.value || '');
     } catch (err) {
+      if (err.pinRequerido && !pedirPin) return renderLogin(input.value, true, err.message);
       $('#error-codigo').textContent = err.message;
-    } finally {
       btn.disabled = false;
       btn.textContent = 'Entrar';
     }
   });
 }
 
-async function entrar(codigo) {
-  const r = await api.entrar(codigo);
-  if (!r.ok) {
-    if (st.codigo) salir(); // el código guardado ya no existe
-    throw new Error(r.error);
-  }
+async function entrar(codigo, pin = '') {
+  const r = await api.entrar(codigo, pin);
   st.codigo = r.codigo;
+  st.pin = pin;
   st.pago = r.pago;
   st.perfil = r.perfil;
+  st.necesitaPin = !!r.necesita_pin;
   lsSet(LS_CODIGO, r.codigo);
+  lsSet(LS_PIN, pin || null);
   renderPanel();
-  if (st.pago?.estado === 'aprobado') cargarLista();
-  if (st.perfil) cargarAmigo();
+  if (st.pago?.estado === 'aprobado' && !st.necesitaPin) cargarLista();
+  if (st.perfil && !st.necesitaPin) cargarAmigo();
 }
 
 function salir() {
   clearInterval(vigilaPago);
   st.codigo = st.perfil = st.amigo = st.pago = null;
+  st.pin = '';
+  st.necesitaPin = false;
   st.lista = [];
   lsSet(LS_CODIGO, null);
+  lsSet(LS_PIN, null);
+  ssSet(SS_EDITANDO, null);
   $('#seccion-participantes').hidden = true;
   renderPanel();
 }
 
+// si en medio de algo el servidor pide PIN (por ejemplo, lo cambiaron), vuelve a pedirlo
+function manejarError(e) {
+  if (e.pinRequerido) {
+    const c = st.codigo;
+    salir();
+    renderLogin(c, true, e.message);
+  } else {
+    toast(e.message, 'mal');
+  }
+}
+
+// ---------------------------------------------------------- PIN nuevo (si el organizador lo reinició)
+function renderNuevoPin() {
+  panel.innerHTML = `
+    <div class="tarjeta ticket entrar">
+      <div class="ticket-lado" aria-hidden="true"><span>NUEVO PIN</span></div>
+      <div class="ticket-cuerpo">
+        <h2 class="marker">Crea tu nuevo PIN</h2>
+        <p>El organizador reinició tu PIN. Elige uno nuevo de <b>4 a 6 números</b> y no lo olvides 😉</p>
+        <form id="form-pin" class="form-codigo">
+          <label class="sr-only" for="nuevo-pin">Nuevo PIN</label>
+          <input id="nuevo-pin" class="input-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="PIN" autocomplete="new-password" required>
+          <button class="btn btn-verde" type="submit">Guardar PIN</button>
+        </form>
+        <p class="error" id="error-pin" role="alert"></p>
+      </div>
+    </div>`;
+  $('#nuevo-pin').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
+  $('#form-pin').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pin = $('#nuevo-pin').value;
+    try {
+      await api.crearPin(st.codigo, pin);
+      toast('PIN guardado 🔒', 'bien');
+      await entrar(st.codigo, pin);
+    } catch (err) {
+      $('#error-pin').textContent = err.message;
+    }
+  });
+}
+
 // ---------------------------------------------------------- pago
 async function renderPago() {
-  panel.innerHTML = `<div class="tarjeta papel cargando">Cargando...</div>`;
+  panel.innerHTML = `${htmlPasos(0)}<div class="tarjeta papel cargando">Cargando...</div>`;
   let d;
   try {
     d = await api.datosPago(st.codigo);
@@ -216,8 +331,9 @@ async function renderPago() {
     return;
   }
   st.pago = { estado: d.estado, nota: d.nota };
-  const qr = d.qr || '/img/qr-pago.jpg';
-  let comprobante = '';
+  const qr = d.qr || '/img/qr-pago.png';
+  const claveComp = `foraneada_comprobante_${st.codigo}`;
+  let comprobante = d.estado === 'pendiente' ? '' : (ssGet(claveComp) || '');
 
   const aviso = {
     sin: '',
@@ -226,6 +342,7 @@ async function renderPago() {
     rechazado: `<div class="aviso aviso-rojo"><b>✕ Tu comprobante fue rechazado.</b>
       ${d.nota ? `Motivo: “${esc(d.nota)}”.` : ''} Revisa y vuelve a subirlo.</div>`,
   }[d.estado] || '';
+  const vista = comprobante || d.comprobante;
 
   panel.innerHTML = `
     ${htmlPasos(0)}
@@ -250,13 +367,13 @@ async function renderPago() {
           ${d.instrucciones ? `<p class="instrucciones">${esc(d.instrucciones)}</p>` : ''}
           <form id="form-comprobante">
             <label class="zona-archivo" for="input-comprobante">
-              <span id="comp-preview">${d.comprobante
-                ? `<img src="${esc(d.comprobante)}" alt="Tu comprobante">`
+              <span id="comp-preview">${vista
+                ? `<img src="${esc(vista)}" alt="Tu comprobante">`
                 : '<span class="zona-icono" aria-hidden="true">🧾</span>'}</span>
-              <span class="zona-texto">${d.comprobante ? 'Cambiar comprobante' : 'Toca para subir tu comprobante'}</span>
+              <span class="zona-texto">${vista ? 'Cambiar comprobante' : 'Toca para subir tu comprobante'}</span>
             </label>
             <input type="file" id="input-comprobante" accept="image/*" hidden>
-            <button class="btn btn-verde" type="submit" id="btn-enviar-comp" disabled>Enviar comprobante</button>
+            <button class="btn btn-verde" type="submit" id="btn-enviar-comp" ${comprobante ? '' : 'disabled'}>Enviar comprobante</button>
             <p class="error" id="error-comp" role="alert"></p>
           </form>
         </div>
@@ -275,6 +392,7 @@ async function renderPago() {
     if (!file) return;
     try {
       comprobante = await comprimirFoto(file, 1200, 0.8);
+      ssSet(claveComp, comprobante);
       $('#comp-preview').innerHTML = `<img src="${comprobante}" alt="Tu comprobante">`;
       $('.zona-texto').textContent = 'Cambiar comprobante';
       $('#btn-enviar-comp').disabled = false;
@@ -290,6 +408,7 @@ async function renderPago() {
     btn.textContent = 'Enviando...';
     try {
       st.pago = await api.subirComprobante(st.codigo, comprobante);
+      ssSet(claveComp, null);
       toast('¡Comprobante enviado! 🙌', 'bien');
       renderPanel();
     } catch (err) {
@@ -303,7 +422,7 @@ async function renderPago() {
     vigilaPago = setInterval(async () => {
       try {
         const r = await api.entrar(st.codigo);
-        if (r.ok && r.pago.estado !== 'pendiente') {
+        if (r.pago.estado !== 'pendiente') {
           st.pago = r.pago;
           if (r.pago.estado === 'aprobado') {
             toast('¡Tu pago fue aprobado! Ahora arma tu perfil 🎄', 'bien');
@@ -319,7 +438,7 @@ async function renderPago() {
 // ---------------------------------------------------------- lista de deseos
 // Editor reutilizable: en el formulario guarda en memoria; en "mi zona" guarda al toque.
 function editorDeseos(cont, inicial, alCambiar) {
-  let deseos = (inicial || []).map((d) => ({ ...d }));
+  const deseos = (inicial || []).map((d) => ({ ...d }));
   const pintar = () => {
     cont.innerHTML = `
       <ul class="deseos-lista">
@@ -370,17 +489,19 @@ function htmlDeseosLectura(deseos) {
 
 // ---------------------------------------------------------- perfil
 function renderFormulario() {
-  const p = st.perfil || {};
   const nuevo = !st.perfil;
+  const borrador = leerBorrador();
+  const p = { ...(st.perfil || {}), ...(borrador || {}) };
   const cerrado = nuevo && st.estado && !st.estado.registro_abierto;
   let foto = p.foto || '';
+  ssSet(SS_EDITANDO, nuevo ? null : '1');
   panel.innerHTML = `
     ${nuevo ? htmlPasos(1) : ''}
     <div class="tarjeta papel form-perfil">
       <span class="cinta" aria-hidden="true"></span>
       <h2 class="marker">${nuevo ? 'Arma tu perfil' : 'Editar mi perfil'}</h2>
       <p class="sub">${nuevo
-        ? `✅ Pago aprobado · Código <code>${esc(st.codigo)}</code> · con este código solo se puede crear <b>un</b> perfil.`
+        ? `✅ Pago aprobado · Código <code>${esc(formatoCodigo(st.codigo))}</code> · con este código solo se puede crear <b>un</b> perfil.`
         : 'Lo que pongas aquí lo verá quien te regale. Sé específico 😉'}</p>
       ${cerrado ? '<p class="error">El registro ya está cerrado. Habla con el organizador.</p>' : ''}
       <form id="form-perfil" ${cerrado ? 'inert' : ''}>
@@ -399,9 +520,15 @@ function renderFormulario() {
           <label>Apodo
             <input name="apodo" maxlength="40" value="${esc(p.apodo)}" placeholder="Opcional">
           </label>
+          ${nuevo ? `
+          <label class="ancho campo-pin">🔒 Elige un PIN (4 a 6 números) *
+            <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required
+                   autocomplete="new-password" placeholder="Ej: 4821" value="${esc(p.pin)}">
+            <span class="ayuda">Lo vas a necesitar si entras desde otro celular. Así nadie más puede usar tu código.</span>
+          </label>` : ''}
           <div class="ancho campo-deseos">
             <span class="etiqueta-campo">🎁 Mi lista de deseos</span>
-            <span class="ayuda">Lo que te gustaría recibir. Esto es lo que verá quien te regale.</span>
+            <span class="ayuda">Lo que te gustaría recibir. Solo la verá quien te toque en el sorteo.</span>
             <div id="editor-deseos-form"></div>
           </div>
           <label class="ancho">Otras cosas que me gustan
@@ -423,7 +550,17 @@ function renderFormulario() {
       </form>
     </div>`;
 
-  const leerDeseos = editorDeseos($('#editor-deseos-form'), p.deseos, () => {});
+  const form = $('#form-perfil');
+  const guardarBorrador = () => {
+    const fd = new FormData(form);
+    const b = Object.fromEntries(['nombre', 'apodo', 'me_gusta', 'no_regalar', 'talla'].map((k) => [k, fd.get(k) || '']));
+    b.deseos = leerDeseos();
+    if (foto.length < 350000) b.foto = foto;
+    ssSet(claveBorrador(), JSON.stringify(b));
+  };
+  const leerDeseos = editorDeseos($('#editor-deseos-form'), p.deseos, guardarBorrador);
+  form.addEventListener('input', (e) => { if (!e.target.classList.contains('deseo-input')) guardarBorrador(); });
+  form.pin?.addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
 
   $('#input-foto').addEventListener('change', async (e) => {
     const file = e.target.files[0];
@@ -432,6 +569,7 @@ function renderFormulario() {
       foto = await comprimirFoto(file);
       $('#foto-preview').innerHTML = `<img src="${foto}" alt="">`;
       $('.foto-texto').textContent = 'Cambiar foto';
+      guardarBorrador();
     } catch (err) {
       toast(err.message, 'mal');
     }
@@ -440,29 +578,44 @@ function renderFormulario() {
     foto = '';
     $('#foto-preview').innerHTML = '<span class="foto-icono" aria-hidden="true">📷</span>';
     $('#quitar-foto').remove();
+    guardarBorrador();
   });
-  $('#btn-otro-codigo')?.addEventListener('click', salir);
-  $('#btn-cancelar')?.addEventListener('click', () => { st.editando = false; renderPanel(); });
+  $('#btn-otro-codigo')?.addEventListener('click', () => { ssSet(claveBorrador(), null); salir(); });
+  $('#btn-cancelar')?.addEventListener('click', () => {
+    st.editando = false;
+    ssSet(SS_EDITANDO, null);
+    ssSet(claveBorrador(), null);
+    renderPanel();
+  });
 
-  $('#form-perfil').addEventListener('submit', async (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
+    const fd = new FormData(form);
     const datos = Object.fromEntries(['nombre', 'apodo', 'me_gusta', 'no_regalar', 'talla'].map((k) => [k, (fd.get(k) || '').trim()]));
     datos.foto = foto;
     // si dejó algo escrito en el campo de deseo sin tocar "Agregar", también cuenta
     const pendiente = $('.deseo-input')?.value.trim();
     datos.deseos = [...leerDeseos(), ...(pendiente ? [{ texto: pendiente, link: $('.deseo-link').value.trim() }] : [])];
+    const pinNuevo = nuevo ? (fd.get('pin') || '') : '';
+    if (nuevo) datos.pin = pinNuevo;
     const btn = e.submitter;
     btn.disabled = true;
     try {
-      st.perfil = await api.guardarPerfil(st.codigo, datos);
+      st.perfil = await api.guardarPerfil(st.codigo, datos, st.pin);
+      if (nuevo) {
+        st.pin = pinNuevo;
+        lsSet(LS_PIN, pinNuevo);
+      }
       st.editando = false;
+      ssSet(SS_EDITANDO, null);
+      ssSet(claveBorrador(), null);
       toast(nuevo ? '¡Listo! Ya estás en el sorteo 🎄' : 'Perfil actualizado', 'bien');
       renderPanel();
       cargarAmigo();
       cargarLista();
       cargarEstado();
     } catch (err) {
+      if (err.pinRequerido) return manejarError(err);
       $('#error-perfil').textContent = err.message;
     } finally {
       btn.disabled = false;
@@ -482,7 +635,7 @@ function renderMiZona() {
           <h2 class="marker">Mi lista de deseos</h2>
           <span class="guardado" id="estado-deseos" aria-live="polite"></span>
         </div>
-        <p class="sub">Quien te toque verá esta lista. Puedes cambiarla cuando quieras.</p>
+        <p class="sub">Solo la verá quien te toque en el sorteo. Puedes cambiarla cuando quieras.</p>
         <div id="editor-deseos"></div>
       </section>
       <aside class="etiqueta-regalo">
@@ -496,6 +649,7 @@ function renderMiZona() {
           ${p.no_regalar ? `<dt>No me regalen</dt><dd>${esc(p.no_regalar)}</dd>` : ''}
           ${p.talla ? `<dt>Talla</dt><dd>${esc(p.talla)}</dd>` : ''}
         </dl>
+        <p class="codigo-mio">Código <code>${esc(formatoCodigo(st.codigo))}</code></p>
         <div class="acciones">
           <button class="btn btn-chico btn-verde" id="btn-editar">Editar</button>
           <button class="btn btn-chico btn-fantasma" id="btn-salir">Salir</button>
@@ -512,13 +666,11 @@ function renderMiZona() {
     clearTimeout(guardarTimer);
     guardarTimer = setTimeout(async () => {
       try {
-        st.perfil.deseos = await api.guardarDeseos(st.codigo, deseos);
+        st.perfil.deseos = await api.guardarDeseos(st.codigo, deseos, st.pin);
         estado.textContent = '✓ Guardado';
-        const yo = st.lista.find((x) => x.id === st.perfil.id);
-        if (yo) yo.deseos = st.perfil.deseos;
       } catch (e) {
         estado.textContent = '';
-        toast(e.message, 'mal');
+        manejarError(e);
       }
     }, 400);
   });
@@ -535,6 +687,8 @@ function htmlCaja(estado) {
     </div>`;
 }
 
+const claveAbierto = () => `${st.codigo}:${st.amigo?.ronda ?? 0}`;
+
 function htmlRegalo() {
   const a = st.amigo;
   if (!a || !a.listo) {
@@ -548,7 +702,7 @@ function htmlRegalo() {
   if (!a.amigo) {
     return `${htmlCaja('cerrada')}<h2 class="marker">Uy...</h2><p>${esc(a.mensaje || 'No tienes amigo asignado.')}</p>`;
   }
-  if (lsGet(LS_ABIERTO) !== st.codigo) {
+  if (lsGet(LS_ABIERTO) !== claveAbierto()) {
     return `
       ${htmlCaja('lista')}
       <h2 class="marker">¡Llegó la hora!</h2>
@@ -574,8 +728,7 @@ function htmlAmigo(p) {
         ${p.no_regalar ? `<div><dt>No le regales</dt><dd>${esc(p.no_regalar)}</dd></div>` : ''}
         ${p.talla ? `<div><dt>Talla</dt><dd>${esc(p.talla)}</dd></div>` : ''}
       </dl>
-      ${st.estado?.monto_regalo ? `<p class="nota">Monto sugerido: <b>${esc(st.estado.monto_regalo)}</b></p>` : ''}
-      <p class="nota">Shhh... es secreto. No le cuentes a nadie 🤐</p>
+      <p class="nota">Busca el mejor regalo para sorprenderle 🎁<br>Shhh... es secreto. No le cuentes a nadie 🤐</p>
     </div>`;
 }
 
@@ -586,7 +739,7 @@ function conectarRegalo() {
     caja.classList.add('abriendo');
     setTimeout(() => {
       confeti(zona);
-      lsSet(LS_ABIERTO, st.codigo);
+      lsSet(LS_ABIERTO, claveAbierto());
       zona.innerHTML = htmlAmigo(st.amigo.amigo);
       zona.classList.add('recien-abierto');
     }, 900);
@@ -596,7 +749,7 @@ function conectarRegalo() {
 async function cargarAmigo() {
   if (!st.codigo || !st.perfil) return;
   try {
-    st.amigo = await api.miAmigo(st.codigo);
+    st.amigo = await api.miAmigo(st.codigo, st.pin);
     if (st.amigo.ahora) st.offset = Date.parse(st.amigo.ahora) - Date.now();
     if (st.amigo.listo && !yaAvisado) yaAvisado = true;
     const zona = $('#zona-regalo');
@@ -606,15 +759,15 @@ async function cargarAmigo() {
       tick();
     }
   } catch (e) {
-    toast(e.message, 'mal');
+    manejarError(e);
   }
 }
 
-// ======================================================= PARTICIPANTES
+// ======================================================= PARTICIPANTES (solo nombre y foto)
 async function cargarLista() {
   if (!st.codigo) return;
   try {
-    st.lista = await api.participantes(st.codigo);
+    st.lista = await api.participantes(st.codigo, st.pin);
     renderLista();
   } catch { /* nada */ }
 }
@@ -624,49 +777,41 @@ function renderLista() {
   sec.hidden = false;
   $('#total-participantes').textContent = st.lista.length;
   $('#lista-participantes').innerHTML = st.lista.length ? st.lista.map((p, i) => `
-    <button class="polaroid" data-i="${i}" style="--giro:${((i * 37) % 9) - 4}deg">
+    <figure class="polaroid" style="--giro:${((i * 37) % 9) - 4}deg">
       <span class="pinza" aria-hidden="true"></span>
       ${avatar(p)}
-      <span class="polaroid-nombre">${esc(p.apodo || p.nombre)}${p.id === st.perfil?.id ? ' <small>(tú)</small>' : ''}</span>
-    </button>`).join('') : '<p class="seccion-desc">Todavía nadie armó su perfil. ¡Sé el primero!</p>';
-  $$('.polaroid').forEach((b) => b.addEventListener('click', () => abrirModal(st.lista[b.dataset.i])));
+      <figcaption class="polaroid-nombre">${esc(p.nombre)}${p.id === st.perfil?.id ? ' <small>(tú)</small>' : ''}</figcaption>
+    </figure>`).join('') : '<p class="seccion-desc">Todavía nadie armó su perfil. ¡Sé el primero!</p>';
 }
-
-function abrirModal(p) {
-  $('#modal-contenido').innerHTML = `
-    <div class="modal-perfil">
-      ${avatar(p, 'grande')}
-      <h3>${esc(p.nombre)}</h3>
-      ${p.apodo ? `<p class="apodo">"${esc(p.apodo)}"</p>` : ''}
-      <h4 class="modal-sub">Lista de deseos</h4>
-      ${htmlDeseosLectura(p.deseos)}
-      <dl>
-        ${p.me_gusta ? `<dt>También le gusta</dt><dd>${esc(p.me_gusta)}</dd>` : ''}
-        ${p.no_regalar ? `<dt>No le regales</dt><dd>${esc(p.no_regalar)}</dd>` : ''}
-        ${p.talla ? `<dt>Talla</dt><dd>${esc(p.talla)}</dd>` : ''}
-      </dl>
-    </div>`;
-  $('#modal').showModal();
-}
-$('#modal').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 // ======================================================= INICIO
 async function iniciar() {
   nieve($('#nieve'));
   if (DEMO) $('#demo-aviso').hidden = false;
-  if (new URLSearchParams(location.search).has('sinvideo')) terminarIntro();
+  const params = new URLSearchParams(location.search);
+  // si ya viste el video, al recargar sigues donde estabas
+  const yaVisto = lsGet(LS_INTRO) === '1' || params.has('sinvideo');
+  if (yaVisto) terminarIntro(false);
+  st.editando = ssGet(SS_EDITANDO) === '1';
   await cargarEstado();
   setInterval(tick, 1000);
   setInterval(cargarEstado, 5 * 60 * 1000);
-  // ?codigo=ABC123 en el enlace entra directo (útil para mandarlo por WhatsApp)
-  const delLink = new URLSearchParams(location.search).get('codigo');
+  // ?codigo=ABCD2345 en el enlace entra directo (útil para mandarlo por WhatsApp)
+  const delLink = params.get('codigo');
   const guardado = delLink || lsGet(LS_CODIGO);
+  const pinGuardado = !delLink || (lsGet(LS_CODIGO) === String(delLink).toUpperCase().replace(/[^A-Z0-9]/g, '')) ? lsGet(LS_PIN) || '' : '';
   if (guardado) {
-    try { await entrar(guardado); } catch { renderPanel(); }
+    try {
+      await entrar(guardado, pinGuardado);
+    } catch (e) {
+      if (e.pinRequerido) renderLogin(guardado, true, e.message);
+      else renderPanel();
+    }
     if (delLink) history.replaceState(null, '', location.pathname);
   } else {
     renderPanel();
   }
+  if (yaVisto) setTimeout(restaurarScroll, 150);
 }
 
 iniciar();

@@ -2,16 +2,23 @@
 
 Página para el intercambio de regalos de **La Foraneada 2.0 – Evento de Navidad**.
 
-- Al entrar se ve el **video de Papá Noel** (con nieve y luces) y luego pasa a la página.
-- Cada persona entra con un **código que le pasa el organizador**. **Un código = un solo perfil.**
+- La primera vez se ve el **video de Papá Noel** (con nieve y luces). Al recargar, la página
+  sigue donde estabas (no repite el video, ni pierde lo que estabas escribiendo).
+- Cada persona pide su **código** al organizador (hay un botón de WhatsApp que manda el mensaje solo).
+  Los códigos son de 8 caracteres al azar (`ABCD-2345`): imposibles de adivinar, y además
+  se bloquea a quien haga muchos intentos fallidos.
 - Lo primero que ve es el **QR para pagar la entrada (Bs 30)** y sube su **comprobante**.
   El organizador lo revisa en `/admin` y recién al **aprobarlo** la persona puede registrarse.
-- Cada uno arma su perfil: foto, nombre, apodo, **lista de deseos** (con links opcionales),
-  qué más le gusta, qué NO le regalen y talla. La lista se puede cambiar cuando quieran.
+- Cada uno arma **un solo perfil por código**: foto, nombre, apodo, **lista de deseos** (con links
+  opcionales), qué más le gusta, qué NO le regalen, talla y un **PIN**. Si otra persona usa el
+  mismo código, le sale *"Ya se creó un perfil con este código"* y necesita el PIN para entrar.
+- En "Los que ya están" solo se ve **nombre y foto**. La lista de deseos solo la ve quien te toca.
 - Un **contador** muestra cuánto falta para el **lunes 30 de noviembre a las 00:00 (hora Bolivia)**.
 - A esa hora cada uno abre su regalo y ve **solo a quién le toca**, con **su lista de deseos**.
-- El sorteo lo hace el **servidor** y forma un solo círculo: nadie se saca a sí mismo.
-  Cambiar la hora del celular no sirve de nada, y **ni el organizador puede ver quién le toca a quién**.
+- El sorteo lo hace el **servidor**, totalmente al azar (no importa el orden de registro):
+  a cada uno le toca otra persona, sin repetir y sin sacarse a sí mismo. Cambiar la hora del
+  celular no sirve de nada, y **ni el organizador puede ver quién le toca a quién**.
+- El organizador puede **reiniciar el sorteo** en cualquier momento, incluso después de revelarlo.
 
 ## 🧱 Qué se usa
 
@@ -52,8 +59,13 @@ video-papa-noel/         → script que generó el disfraz del video (no se publ
 ### 1. Supabase (back)
 
 1. Crea una cuenta en <https://supabase.com> → **New project** (región: *South America (São Paulo)*).
-2. Abre `backend/schema.sql` y **cambia `CAMBIA_ESTA_CLAVE`** por tu clave de admin.
-3. En Supabase ve a **SQL Editor → New query**, pega todo el archivo y dale **Run**.
+2. En Supabase ve a **SQL Editor → New query**, pega todo `backend/schema.sql` y dale **Run**.
+3. Abre **otra** consulta nueva y crea tu cuenta de admin (cambia los valores por los tuyos):
+   ```sql
+   select privado.configurar_admin('TU_USUARIO', 'TU_CONTRASEÑA');
+   ```
+   ⚠️ El repo es público: **nunca** escribas tu contraseña en un archivo del repo.
+   Esa línea solo se corre en Supabase. Si un día la olvidas, vuelve a correrla.
 4. Ve a **Project Settings → API** y copia:
    - **Project URL** → `https://xxxx.supabase.co`
    - **anon / publishable key**
@@ -73,16 +85,20 @@ video-papa-noel/         → script que generó el disfraz del video (no se publ
 
 ### 3. Crear los códigos
 
-1. Entra a `https://tu-pagina.vercel.app/admin` con tu clave.
+1. Toca el botón **🔑 Admin** (arriba a la derecha) o entra a `https://tu-pagina.vercel.app/admin`
+   con tu usuario y contraseña. La sesión dura 14 días en ese navegador.
 2. En **Crear códigos** escribe un nombre por línea (las 15 personas) → **Generar códigos**.
-3. En **Ajustes** sube **tu QR de pago**, pon el costo de la entrada (Bs 30) y, si quieres,
-   instrucciones (banco, a nombre de quién, etc.). Toca **Guardar ajustes**.
+3. Tu QR ya viene puesto (`frontend/public/img/qr-pago.png`). Si cambia, súbelo en
+   **Ajustes → Subir QR**. Ahí también pones el costo (Bs 30) e instrucciones opcionales.
 4. A cada uno mándale su código con el botón **WhatsApp**. El mensaje ya lleva un link
    que entra directo con su código y explica los pasos.
 5. Cuando alguien sube su comprobante aparece en **Pagos por revisar**: ábrelo, revisa que
    el depósito te llegó y toca **Aprobar** (o **Rechazar** con un motivo que la persona verá).
    Si alguien te paga en efectivo, usa **💵 Pagó** en su fila.
-6. En **Ajustes** también puedes cambiar la hora de revelación, el monto del regalo y la fecha/lugar.
+6. Si alguien olvida su PIN, toca **🔑 PIN** en su fila: al entrar con su código creará uno nuevo.
+7. En **Ajustes** también puedes cambiar la hora de revelación y la fecha/lugar del evento.
+
+El número de WhatsApp para pedir códigos está en `frontend/src/api.js` (`WHATSAPP_ORGANIZADOR`).
 
 Si se suma alguien más, solo crea otro código. Cuando llegue la hora (o si das **Sortear ahora**),
 el registro se cierra solo.
@@ -104,8 +120,8 @@ npm run dev
 ```
 
 Sin archivo `.env` funciona en **modo demo**: todo se guarda en tu navegador.
-Usa el código `DEMO01`: sube cualquier imagen como comprobante y apruébalo en
-`/admin.html` (clave `admin`). El QR de la demo es de ejemplo.
+Usa el código `DEMO-0001`: sube cualquier imagen como comprobante y apruébalo en
+`/admin.html` (usuario `demo`, contraseña `demo`). Los perfiles de prueba tienen PIN `1234`.
 
 Para conectarlo a Supabase en local, copia `frontend/.env.example` como `frontend/.env` y llena los datos.
 
