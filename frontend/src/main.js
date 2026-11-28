@@ -1,8 +1,7 @@
-import { api, DEMO, WHATSAPP_ORGANIZADOR, formatoCodigo } from './api.js';
+import { api, DEMO, WHATSAPP_ORGANIZADOR, EVENTO, LS_TOKEN_ADMIN, formatoCodigo } from './api.js';
 import { $, $$, esc, fechaBonita, toast, comprimirFoto, avatar, nieve, confeti } from './util.js';
 
 const LS_CODIGO = 'foraneada_codigo';
-const LS_PIN = 'foraneada_pin';
 const LS_INTRO = 'foraneada_intro_visto';
 const LS_ABIERTO = 'foraneada_regalo_abierto';
 const SS_SCROLL = 'foraneada_scroll';
@@ -12,10 +11,8 @@ const st = {
   estado: null,
   offset: 0,       // diferencia entre la hora del servidor y la del celular
   codigo: null,
-  pin: '',
   pago: null,      // { estado: sin|pendiente|aprobado|rechazado, nota }
   perfil: null,
-  necesitaPin: false,
   amigo: null,     // respuesta de mi_amigo
   lista: [],
   editando: false,
@@ -115,23 +112,37 @@ addEventListener('keydown', (e) => {
 });
 
 // ======================================================= ACCESO OCULTO DEL ADMIN
-// No hay botón visible: escribiendo el código secreto en cualquier parte
-// (con el teclado, o dentro de cualquier campo en el celular) se abre el panel.
-// Ojo: esto solo esconde la entrada; lo que protege el panel es el usuario y la contraseña.
-const SECRETO_ADMIN = '23032006';
+// No hay botón visible. Si alguien escribe 8 números seguidos (con el teclado, o dentro de
+// cualquier campo en el celular), se le pregunta al SERVIDOR si es el código de admin.
+// El código no está guardado en la página, así que no se puede leer mirando el código fuente.
 let teclas = '';
-const irAlAdmin = () => { location.href = '/admin.html'; };
+let ultimaTecla = 0;
+let timerSecreto;
+const probados = new Set();
+function probarSecreto(cadena) {
+  if (!/^\d{8}$/.test(cadena) || probados.has(cadena)) return;
+  clearTimeout(timerSecreto);
+  timerSecreto = setTimeout(async () => {
+    probados.add(cadena);
+    try {
+      const r = await api.admin.login(cadena);
+      lsSet(LS_TOKEN_ADMIN, r.token);
+      location.href = '/admin.html';
+    } catch { /* no era el código: no pasa nada */ }
+  }, 700);
+}
 addEventListener('keydown', (e) => {
-  if (!/^\d$/.test(e.key || '')) return;
-  teclas = (teclas + e.key).slice(-SECRETO_ADMIN.length);
-  if (teclas === SECRETO_ADMIN) irAlAdmin();
+  const ahoraMs = Date.now();
+  if (!/^\d$/.test(e.key || '')) { teclas = ''; return; }
+  if (ahoraMs - ultimaTecla > 2500) teclas = '';
+  ultimaTecla = ahoraMs;
+  teclas = (teclas + e.key).slice(-8);
+  if (teclas.length === 8) probarSecreto(teclas);
 });
 addEventListener('input', (e) => {
-  const v = String(e.target?.value || '').replace(/\D/g, '');
-  if (v.includes(SECRETO_ADMIN)) {
-    e.target.value = '';
-    irAlAdmin();
-  }
+  const v = String(e.target?.value || '').replace(/[\s-]/g, '');
+  const m = v.match(/(?:^|\D)(\d{8})(?!\d)/);
+  if (m) probarSecreto(m[1]);
 }, true);
 
 // ======================================================= RECORDAR DÓNDE ESTABAS
@@ -190,10 +201,6 @@ async function cargarEstado() {
     st.offset = Date.parse(st.estado.ahora) - (Date.now() - latencia);
     yaAvisado = revelado() && !!st.amigo?.listo;
     $('#info-entrada').textContent = montoEntrada();
-    if (st.estado.fecha_evento) {
-      $('#info-fecha').hidden = false;
-      $('#info-fecha').innerHTML = esc(st.estado.fecha_evento);
-    }
     tick();
   } catch (e) {
     $('#contador-nota').textContent = e.message;
@@ -205,8 +212,8 @@ const panel = $('#panel');
 
 function renderPanel() {
   clearInterval(vigilaPago);
+  pintarEvento();
   if (!st.codigo) return renderLogin();
-  if (st.necesitaPin) return renderNuevoPin();
   if (!st.perfil && st.pago?.estado !== 'aprobado') return renderPago();
   if (!st.perfil || st.editando) return renderFormulario();
   return renderMiZona();
@@ -221,56 +228,44 @@ function htmlPasos(actual) {
 }
 
 // ---------------------------------------------------------- entrar
-function renderLogin(codigoPrevio = '', pedirPin = false, mensaje = '') {
+function renderLogin() {
   panel.innerHTML = `
     <div class="tarjeta ticket entrar">
       <div class="ticket-lado" aria-hidden="true"><span>ADMIT ONE</span></div>
       <div class="ticket-cuerpo">
-        <h2 class="marker">${pedirPin ? 'Ingresa tu PIN' : '¿Tienes tu código?'}</h2>
-        ${pedirPin
-          ? `<p class="aviso aviso-amarillo">${esc(mensaje || 'Ya se creó un perfil con este código. Si es tuyo, ingresa tu PIN.')}</p>`
-          : `<p>Con tu código pagas la entrada, armas tu perfil (<b>uno solo por código</b>)
-             y el lunes descubres a quién le regalas.</p>`}
-        <form id="form-codigo" class="form-codigo ${pedirPin ? 'con-pin' : ''}" autocomplete="off">
+        <h2 class="marker">¿Tienes tu código?</h2>
+        <p>Con tu código pagas la entrada, armas tu perfil (<b>uno solo por código</b>)
+          y el lunes descubres a quién le regalas. Si ya tienes perfil, entra con el mismo
+          código desde cualquier celular y vuelves a tu cuenta.</p>
+        <form id="form-codigo" class="form-codigo" autocomplete="off">
           <label class="sr-only" for="input-codigo">Tu código</label>
           <input id="input-codigo" maxlength="9" inputmode="text" autocapitalize="characters"
-                 spellcheck="false" placeholder="ABCD-2345" required value="${esc(formatoCodigo(codigoPrevio))}" ${pedirPin ? 'readonly' : ''}>
-          ${pedirPin ? `
-          <label class="sr-only" for="input-pin">Tu PIN</label>
-          <input id="input-pin" class="input-pin" type="password" inputmode="numeric" pattern="[0-9]*"
-                 maxlength="6" placeholder="PIN" autocomplete="current-password" required>` : ''}
+                 spellcheck="false" placeholder="ABCD-2345" required>
           <button class="btn btn-rojo" type="submit">Entrar</button>
         </form>
         <p class="error" id="error-codigo" role="alert"></p>
         <div class="ticket-pie">
-          ${pedirPin
-            ? `<button type="button" class="link-suave" id="btn-otro">Usar otro código</button>
-               <a class="link-suave" target="_blank" rel="noopener" href="${linkAyuda(`¡Hola! Olvidé mi PIN de La Foraneada 2.0. Mi código es ${formatoCodigo(codigoPrevio)}`)}">Olvidé mi PIN</a>`
-            : `<span>¿No tienes código?</span>
-               <a class="btn btn-chico btn-wsp" target="_blank" rel="noopener" href="${linkPedirCodigo()}">
-                 <svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>
-                 Pedir mi código por WhatsApp
-               </a>`}
+          <span>¿No tienes código?</span>
+          <a class="btn btn-chico btn-wsp" target="_blank" rel="noopener" href="${linkPedirCodigo()}">
+            <svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>
+            Pedir mi código por WhatsApp
+          </a>
         </div>
       </div>
     </div>`;
   const input = $('#input-codigo');
   input.addEventListener('input', () => {
     const v = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-    input.value = v.length > 4 && v.length === 8 ? `${v.slice(0, 4)}-${v.slice(4)}` : v;
+    input.value = v.length === 8 ? `${v.slice(0, 4)}-${v.slice(4)}` : v;
   });
-  $('#input-pin')?.addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
-  (pedirPin ? $('#input-pin') : null)?.focus();
-  $('#btn-otro')?.addEventListener('click', () => salir());
   $('#form-codigo').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('#form-codigo button[type=submit]');
     btn.disabled = true;
     btn.textContent = '...';
     try {
-      await entrar(input.value, $('#input-pin')?.value || '');
+      await entrar(input.value, true);
     } catch (err) {
-      if (err.pinRequerido && !pedirPin) return renderLogin(input.value, true, err.message);
       $('#error-codigo').textContent = err.message;
       btn.disabled = false;
       btn.textContent = 'Entrar';
@@ -278,72 +273,31 @@ function renderLogin(codigoPrevio = '', pedirPin = false, mensaje = '') {
   });
 }
 
-async function entrar(codigo, pin = '') {
-  const r = await api.entrar(codigo, pin);
+async function entrar(codigo, desdeFormulario = false) {
+  const r = await api.entrar(codigo);
   st.codigo = r.codigo;
-  st.pin = pin;
   st.pago = r.pago;
   st.perfil = r.perfil;
-  st.necesitaPin = !!r.necesita_pin;
   lsSet(LS_CODIGO, r.codigo);
-  lsSet(LS_PIN, pin || null);
+  // si el código ya tiene perfil, va directo a su cuenta (nunca se crea otro)
+  if (desdeFormulario && st.perfil) toast(`Hola de nuevo, ${st.perfil.nombre}`, 'bien');
   renderPanel();
-  if (st.pago?.estado === 'aprobado' && !st.necesitaPin) cargarLista();
-  if (st.perfil && !st.necesitaPin) cargarAmigo();
+  if (st.pago?.estado === 'aprobado') cargarLista();
+  if (st.perfil) cargarAmigo();
 }
 
 function salir() {
   clearInterval(vigilaPago);
   st.codigo = st.perfil = st.amigo = st.pago = null;
-  st.pin = '';
-  st.necesitaPin = false;
   st.lista = [];
   lsSet(LS_CODIGO, null);
-  lsSet(LS_PIN, null);
   ssSet(SS_EDITANDO, null);
   $('#seccion-participantes').hidden = true;
   renderPanel();
 }
 
-// si en medio de algo el servidor pide PIN (por ejemplo, lo cambiaron), vuelve a pedirlo
 function manejarError(e) {
-  if (e.pinRequerido) {
-    const c = st.codigo;
-    salir();
-    renderLogin(c, true, e.message);
-  } else {
-    toast(e.message, 'mal');
-  }
-}
-
-// ---------------------------------------------------------- PIN nuevo (si el organizador lo reinició)
-function renderNuevoPin() {
-  panel.innerHTML = `
-    <div class="tarjeta ticket entrar">
-      <div class="ticket-lado" aria-hidden="true"><span>NUEVO PIN</span></div>
-      <div class="ticket-cuerpo">
-        <h2 class="marker">Crea tu nuevo PIN</h2>
-        <p>El organizador reinició tu PIN. Elige uno nuevo de <b>4 a 6 números</b> y no lo olvides.</p>
-        <form id="form-pin" class="form-codigo">
-          <label class="sr-only" for="nuevo-pin">Nuevo PIN</label>
-          <input id="nuevo-pin" class="input-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="PIN" autocomplete="new-password" required>
-          <button class="btn btn-verde" type="submit">Guardar PIN</button>
-        </form>
-        <p class="error" id="error-pin" role="alert"></p>
-      </div>
-    </div>`;
-  $('#nuevo-pin').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
-  $('#form-pin').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const pin = $('#nuevo-pin').value;
-    try {
-      await api.crearPin(st.codigo, pin);
-      toast('PIN guardado', 'bien');
-      await entrar(st.codigo, pin);
-    } catch (err) {
-      $('#error-pin').textContent = err.message;
-    }
-  });
+  toast(e.message, 'mal');
 }
 
 // ---------------------------------------------------------- pago
@@ -546,12 +500,6 @@ function renderFormulario() {
           <label>Apodo
             <input name="apodo" maxlength="40" value="${esc(p.apodo)}" placeholder="Opcional">
           </label>
-          ${nuevo ? `
-          <label class="ancho campo-pin">Elige un PIN (4 a 6 números) *
-            <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required
-                   autocomplete="new-password" placeholder="Ej: 4821" value="${esc(p.pin)}">
-            <span class="ayuda">Lo vas a necesitar si entras desde otro celular. Así nadie más puede usar tu código.</span>
-          </label>` : ''}
           <div class="ancho campo-deseos">
             <span class="etiqueta-campo">Mi lista de deseos</span>
             <span class="ayuda">Lo que te gustaría recibir. Solo la verá quien te toque en el sorteo.</span>
@@ -586,7 +534,6 @@ function renderFormulario() {
   };
   const leerDeseos = editorDeseos($('#editor-deseos-form'), p.deseos, guardarBorrador);
   form.addEventListener('input', (e) => { if (!e.target.classList.contains('deseo-input')) guardarBorrador(); });
-  form.pin?.addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
 
   $('#input-foto').addEventListener('change', async (e) => {
     const file = e.target.files[0];
@@ -622,16 +569,10 @@ function renderFormulario() {
     // si dejó algo escrito en el campo de deseo sin tocar "Agregar", también cuenta
     const pendiente = $('.deseo-input')?.value.trim();
     datos.deseos = [...leerDeseos(), ...(pendiente ? [{ texto: pendiente, link: $('.deseo-link').value.trim() }] : [])];
-    const pinNuevo = nuevo ? (fd.get('pin') || '') : '';
-    if (nuevo) datos.pin = pinNuevo;
     const btn = e.submitter;
     btn.disabled = true;
     try {
-      st.perfil = await api.guardarPerfil(st.codigo, datos, st.pin);
-      if (nuevo) {
-        st.pin = pinNuevo;
-        lsSet(LS_PIN, pinNuevo);
-      }
+      st.perfil = await api.guardarPerfil(st.codigo, datos);
       st.editando = false;
       ssSet(SS_EDITANDO, null);
       ssSet(claveBorrador(), null);
@@ -641,7 +582,6 @@ function renderFormulario() {
       cargarLista();
       cargarEstado();
     } catch (err) {
-      if (err.pinRequerido) return manejarError(err);
       $('#error-perfil').textContent = err.message;
     } finally {
       btn.disabled = false;
@@ -692,7 +632,7 @@ function renderMiZona() {
     clearTimeout(guardarTimer);
     guardarTimer = setTimeout(async () => {
       try {
-        st.perfil.deseos = await api.guardarDeseos(st.codigo, deseos, st.pin);
+        st.perfil.deseos = await api.guardarDeseos(st.codigo, deseos);
         estado.textContent = 'Guardado';
       } catch (e) {
         estado.textContent = '';
@@ -754,7 +694,8 @@ function htmlAmigo(p) {
         ${p.no_regalar ? `<div><dt>No le regales</dt><dd>${esc(p.no_regalar)}</dd></div>` : ''}
         ${p.talla ? `<div><dt>Talla</dt><dd>${esc(p.talla)}</dd></div>` : ''}
       </dl>
-      <p class="nota">Busca el mejor regalo para sorprenderle.<br>Shhh... es secreto. No le cuentes a nadie.</p>
+      <p class="nota">Busca el mejor regalo para sorprenderle y llévalo el <b>${esc(EVENTO.fecha)}, ${esc(EVENTO.hora)}</b>
+        a ${esc(EVENTO.lugar)}.<br>Shhh... es secreto. No le cuentes a nadie.</p>
     </div>`;
 }
 
@@ -775,7 +716,7 @@ function conectarRegalo() {
 async function cargarAmigo() {
   if (!st.codigo || !st.perfil) return;
   try {
-    st.amigo = await api.miAmigo(st.codigo, st.pin);
+    st.amigo = await api.miAmigo(st.codigo);
     if (st.amigo.ahora) st.offset = Date.parse(st.amigo.ahora) - Date.now();
     if (st.amigo.listo && !yaAvisado) yaAvisado = true;
     const zona = $('#zona-regalo');
@@ -793,9 +734,18 @@ async function cargarAmigo() {
 async function cargarLista() {
   if (!st.codigo) return;
   try {
-    st.lista = await api.participantes(st.codigo, st.pin);
+    st.lista = await api.participantes(st.codigo);
     renderLista();
   } catch { /* nada */ }
+}
+
+// El día y la hora se ven siempre; la dirección exacta solo la ven los confirmados.
+function pintarEvento() {
+  const confirmado = st.pago?.estado === 'aprobado';
+  $('#evento-lugar').innerHTML = confirmado
+    ? `<b>${esc(EVENTO.lugar)}</b><br>${esc(EVENTO.direccion)}
+       <a class="evento-mapa" href="${EVENTO.mapa}" target="_blank" rel="noopener">Ver en el mapa</a>`
+    : `<b>${esc(EVENTO.lugar)}</b><br><span class="evento-oculto">La dirección exacta aparece cuando tu pago esté confirmado.</span>`;
 }
 
 function renderLista() {
@@ -827,13 +777,11 @@ async function iniciar() {
   // ?codigo=ABCD2345 en el enlace entra directo (útil para mandarlo por WhatsApp)
   const delLink = params.get('codigo');
   const guardado = delLink || lsGet(LS_CODIGO);
-  const pinGuardado = !delLink || (lsGet(LS_CODIGO) === String(delLink).toUpperCase().replace(/[^A-Z0-9]/g, '')) ? lsGet(LS_PIN) || '' : '';
   if (guardado) {
     try {
-      await entrar(guardado, pinGuardado);
-    } catch (e) {
-      if (e.pinRequerido) renderLogin(guardado, true, e.message);
-      else renderPanel();
+      await entrar(guardado);
+    } catch {
+      salir();
     }
     if (delLink) history.replaceState(null, '', location.pathname);
   } else {

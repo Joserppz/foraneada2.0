@@ -10,8 +10,8 @@ Página para el intercambio de regalos de **La Foraneada 2.0 – Evento de Navid
 - Lo primero que ve es el **QR para pagar la entrada (Bs 30)** y sube su **comprobante**.
   El organizador lo revisa en `/admin` y recién al **aprobarlo** la persona puede registrarse.
 - Cada uno arma **un solo perfil por código**: foto, nombre, apodo, **lista de deseos** (con links
-  opcionales), qué más le gusta, qué NO le regalen, talla y un **PIN**. Si otra persona usa el
-  mismo código, le sale *"Ya se creó un perfil con este código"* y necesita el PIN para entrar.
+  opcionales), qué más le gusta, qué NO le regalen y talla. Si ya tienes perfil y entras con
+  el mismo código (desde cualquier celular), vas directo a tu cuenta: nunca se crea otro perfil.
 - En "Los que ya están" solo se ve **nombre y foto**. La lista de deseos solo la ve quien te toca.
 - Un **contador** muestra cuánto falta para el **lunes 30 de noviembre a las 00:00 (hora Bolivia)**.
 - A esa hora cada uno abre su regalo y ve **solo a quién le toca**, con **su lista de deseos**.
@@ -61,12 +61,12 @@ video-papa-noel/         → script que generó el disfraz del video (no se publ
 
 1. Crea una cuenta en <https://supabase.com> → **New project** (región: *South America (São Paulo)*).
 2. En Supabase ve a **SQL Editor → New query**, pega todo `backend/schema.sql` y dale **Run**.
-3. Abre **otra** consulta nueva y crea tu cuenta de admin (cambia los valores por los tuyos):
+3. Abre **otra** consulta nueva y guarda tu código secreto de admin (8 números):
    ```sql
-   select privado.configurar_admin('TU_USUARIO', 'TU_CONTRASEÑA');
+   select privado.configurar_admin('TU_CODIGO');
    ```
-   El repo es público: **nunca** escribas tu contraseña en un archivo del repo.
-   Esa línea solo se corre en Supabase. Si un día la olvidas, vuelve a correrla.
+   El repo es público: **nunca** escribas tu código en un archivo del repo.
+   Esa línea solo se corre en Supabase. Si un día lo quieres cambiar, vuelve a correrla.
 4. Ve a **Project Settings → API** y copia:
    - **Project URL** → `https://xxxx.supabase.co`
    - **anon / publishable key**
@@ -88,8 +88,9 @@ video-papa-noel/         → script que generó el disfraz del video (no se publ
 
 1. El acceso al panel está **escondido**: en cualquier pantalla de la página escribe tu código
    secreto (con el teclado, o dentro de cualquier campo en el celular) y se abre el panel.
-   El código se cambia en `frontend/src/main.js` (`SECRETO_ADMIN`). También puedes ir directo a
-   `https://tu-pagina.vercel.app/admin`. Entras con tu usuario y contraseña; la sesión dura 14 días.
+   El código NO está en la página: se comprueba en el servidor, así que nadie lo puede leer
+   mirando el código fuente. También puedes ir directo a `https://tu-pagina.vercel.app/admin` y
+   escribirlo ahí. La sesión dura 14 días en ese navegador.
 2. En **Crear códigos** escribe un nombre por línea (las 15 personas) → **Generar códigos**.
 3. Tu QR ya viene puesto (`frontend/public/img/qr-pago.png`). Si cambia, súbelo en
    **Ajustes → Subir QR**. Ahí también pones el costo (Bs 30) e instrucciones opcionales.
@@ -98,8 +99,10 @@ video-papa-noel/         → script que generó el disfraz del video (no se publ
 5. Cuando alguien sube su comprobante aparece en **Pagos por revisar**: ábrelo, revisa que
    el depósito te llegó y toca **Aprobar** (o **Rechazar** con un motivo que la persona verá).
    Si alguien te paga en efectivo, usa **Pagó en efectivo** en su fila.
-6. Si alguien olvida su PIN, toca **Reiniciar PIN** en su fila: al entrar con su código creará uno nuevo.
-7. En **Ajustes** también puedes cambiar la hora de revelación y la fecha/lugar del evento.
+6. En **Ajustes** también puedes cambiar la hora de revelación (por si hay que probar algo).
+
+La fecha y el lugar del intercambio son fijos y están en `frontend/src/api.js` (`EVENTO`).
+La dirección exacta solo la ven los que ya tienen el pago confirmado.
 
 El número de WhatsApp para pedir códigos está en `frontend/src/api.js` (`WHATSAPP_ORGANIZADOR`).
 
@@ -124,7 +127,7 @@ npm run dev
 
 Sin archivo `.env` funciona en **modo demo**: todo se guarda en tu navegador.
 Usa el código `DEMO-0001`: sube cualquier imagen como comprobante y apruébalo en
-`/admin.html` (usuario `demo`, contraseña `demo`). Los perfiles de prueba tienen PIN `1234`.
+`/admin.html` (código de admin de la demo: `12345678`).
 
 Para conectarlo a Supabase en local, copia `frontend/.env.example` como `frontend/.env` y llena los datos.
 

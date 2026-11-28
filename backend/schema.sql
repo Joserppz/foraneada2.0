@@ -3,9 +3,9 @@
 --  Pega TODO este archivo en Supabase → SQL Editor → Run.
 --  Se puede volver a correr sin perder datos.
 --
---  Después, en una consulta NUEVA (no la guardes en el repo), crea tu
---     cuenta de admin con:
---        select privado.configurar_admin('TU_USUARIO', 'TU_CONTRASEÑA');
+--  Después, en una consulta NUEVA (no la guardes en el repo), guarda tu
+--     código secreto de admin (8 números) con:
+--        select privado.configurar_admin('TU_CODIGO');
 -- =====================================================================
 
 create schema if not exists extensions;
@@ -60,8 +60,7 @@ create table if not exists privado.participantes (
 );
 -- Lista de deseos: [{ "texto": "...", "link": "https://..." }, ...]
 alter table privado.participantes add column if not exists deseos   jsonb not null default '[]'::jsonb;
--- PIN personal: protege el perfil para que nadie más entre con el mismo código
-alter table privado.participantes add column if not exists pin_hash text  not null default '';
+alter table privado.participantes add column if not exists pin_hash text  not null default '';  -- ya no se usa
 
 create table if not exists privado.sorteo (
   da        uuid primary key references privado.participantes(id) on delete cascade,
@@ -69,7 +68,7 @@ create table if not exists privado.sorteo (
   creado_en timestamptz not null default now()
 );
 
--- Intentos fallidos (para bloquear a quien quiera adivinar códigos, PINs o la clave)
+-- Intentos fallidos (para bloquear a quien quiera adivinar códigos o el código de admin)
 create table if not exists privado.intentos (
   clave text not null,
   en    timestamptz not null default now()
@@ -84,30 +83,37 @@ create table if not exists privado.sesiones_admin (
 alter table privado.ajustes alter column admin_hash set default '';
 insert into privado.ajustes (id) values (1) on conflict (id) do nothing;
 
--- Antes las funciones tenían otros parámetros: se borran las versiones viejas
-drop function if exists public.entrar(text);
-drop function if exists public.guardar_perfil(text, jsonb);
-drop function if exists public.guardar_deseos(text, jsonb);
-drop function if exists public.participantes(text);
-drop function if exists public.mi_amigo(text);
+-- Versiones anteriores de algunas funciones (tenían otros parámetros): se borran
+drop function if exists public.entrar(text, text);
+drop function if exists public.guardar_perfil(text, jsonb, text);
+drop function if exists public.guardar_deseos(text, jsonb, text);
+drop function if exists public.participantes(text, text);
+drop function if exists public.mi_amigo(text, text);
+drop function if exists public.crear_pin(text, text);
+drop function if exists public.admin_reiniciar_pin(text, text);
+drop function if exists public.admin_login(text, text);
+drop function if exists privado.verificar(text, text);
+drop function if exists privado.configurar_admin(text, text);
+drop function if exists privado.err_acceso(text);
+drop function if exists privado.pin_valido(text);
 drop function if exists privado.exigir_admin(text);
 
 -- =====================================================================
 --  Funciones internas (no expuestas)
 -- =====================================================================
 
--- Crear / cambiar la cuenta de admin. Solo se puede correr desde el SQL Editor.
-create or replace function privado.configurar_admin(p_usuario text, p_clave text) returns text
+-- Guardar / cambiar el código secreto de admin (8 números). Solo desde el SQL Editor.
+create or replace function privado.configurar_admin(p_codigo text) returns text
 language plpgsql as $$
 begin
-  if char_length(coalesce(p_usuario, '')) < 3 or char_length(coalesce(p_clave, '')) < 6 then
-    raise exception 'Usuario mínimo 3 letras y contraseña mínimo 6';
+  if coalesce(p_codigo, '') !~ '^[0-9]{8}$' then
+    raise exception 'El código de admin debe tener exactamente 8 números';
   end if;
   update privado.ajustes
-  set admin_usuario = btrim(p_usuario), admin_hash = extensions.crypt(p_clave, extensions.gen_salt('bf', 10))
+  set admin_hash = extensions.crypt(p_codigo, extensions.gen_salt('bf', 10))
   where id = 1;
   delete from privado.sesiones_admin;
-  return 'Cuenta de admin lista';
+  return 'Código de admin guardado';
 end $$;
 
 create or replace function privado.norm(p text) returns text
@@ -160,52 +166,23 @@ language sql immutable as $$
   select p = '' or (p ~ '^data:image/(jpeg|png|webp);base64,' and char_length(p) <= max_chars)
 $$;
 
-create or replace function privado.pin_valido(p text) returns boolean
-language sql immutable as $$
-  select coalesce(p, '') ~ '^[0-9]{4,6}$'
-$$;
-
--- Revisa código (+ PIN si ya tiene perfil). Devuelve NULL si todo bien,
--- o el mensaje de error. Los fallos se registran y bloquean por 15 min.
--- (Las funciones que la usan devuelven el error en vez de lanzarlo, para
---  que el registro del intento fallido no se deshaga.)
-create or replace function privado.verificar(p_codigo text, p_pin text) returns text
+-- Revisa que el código exista. Devuelve NULL si todo bien, o el mensaje de error.
+-- Los fallos se registran y bloquean por un rato. (Las funciones que la usan
+-- devuelven el error en vez de lanzarlo, para que el registro del fallo no se deshaga.)
+create or replace function privado.verificar(p_codigo text) returns text
 language plpgsql as $$
-declare v_ip text := 'ip:' || privado.ip(); c privado.codigos; p privado.participantes;
+declare v_ip text := 'ip:' || privado.ip();
 begin
   if privado.bloqueado(v_ip, 30, 10) then
     return 'Demasiados intentos fallidos desde esta red. Espera 10 minutos.';
   end if;
-  select * into c from privado.codigos where codigo = privado.norm(p_codigo);
-  if not found then
+  if not exists (select 1 from privado.codigos where codigo = privado.norm(p_codigo)) then
     perform privado.fallo(v_ip);
     perform pg_sleep(0.5);
     return 'Ese código no existe. Revísalo bien.';
   end if;
-  p := privado.participante(p_codigo);
-  if p.id is not null and p.pin_hash <> '' then
-    if coalesce(p_pin, '') = '' then
-      return 'PIN_REQUERIDO';
-    end if;
-    if privado.bloqueado('pin:' || c.codigo, 6, 15) then
-      return 'Demasiados PIN incorrectos con este código. Espera 15 minutos.';
-    end if;
-    if extensions.crypt(p_pin, p.pin_hash) <> p.pin_hash then
-      perform privado.fallo('pin:' || c.codigo);
-      perform privado.fallo(v_ip);
-      perform pg_sleep(0.5);
-      return 'PIN incorrecto';
-    end if;
-  end if;
   return null;
 end $$;
-
-create or replace function privado.err_acceso(p_msg text) returns jsonb
-language sql immutable as $$
-  select case when p_msg = 'PIN_REQUERIDO'
-    then privado.err('Ya se creó un perfil con este código. Si es tuyo, ingresa tu PIN.', '{"pin_requerido": true}')
-    else privado.err(p_msg) end
-$$;
 
 -- Limpia la lista de deseos: máx. 15, texto obligatorio, link solo http(s)
 create or replace function privado.limpiar_deseos(p jsonb) returns jsonb
@@ -284,7 +261,7 @@ $$;
 
 -- =====================================================================
 --  API pública (lo que llama la página)
---  Si algo falla por código/PIN devuelven {"ok": false, "error": "..."}
+--  Si el código no sirve devuelven {"ok": false, "error": "..."}
 -- =====================================================================
 
 -- Estado general + hora del servidor (para que el contador no dependa del celular)
@@ -302,39 +279,20 @@ language sql stable security definer set search_path = privado, public as $$
   from privado.ajustes a where a.id = 1
 $$;
 
--- Entrar con el código (y el PIN si ya tiene perfil)
-create or replace function public.entrar(p_codigo text, p_pin text default '') returns jsonb
+-- Entrar con el código. Si ya tiene perfil, lo devuelve (sirve desde cualquier celular).
+create or replace function public.entrar(p_codigo text) returns jsonb
 language plpgsql security definer set search_path = privado, public as $$
 declare v_err text; c privado.codigos; p privado.participantes;
 begin
-  v_err := privado.verificar(p_codigo, p_pin);
-  if v_err is not null then return privado.err_acceso(v_err); end if;
+  v_err := privado.verificar(p_codigo);
+  if v_err is not null then return privado.err(v_err); end if;
   select * into c from privado.codigos where codigo = privado.norm(p_codigo);
   p := privado.participante(p_codigo);
   return jsonb_build_object(
     'ok', true,
     'codigo', c.codigo,
     'pago', privado.pago_json(c),
-    'necesita_pin', p.id is not null and p.pin_hash = '',
     'perfil', case when p.id is null then null else privado.perfil_json(p) end);
-end $$;
-
--- Crear un PIN nuevo (solo si el organizador lo reinició)
-create or replace function public.crear_pin(p_codigo text, p_pin text) returns jsonb
-language plpgsql security definer set search_path = privado, public as $$
-declare v_err text; p privado.participantes;
-begin
-  v_err := privado.verificar(p_codigo, '');
-  if v_err is not null then return privado.err_acceso(v_err); end if;
-  p := privado.participante(p_codigo);
-  if p.id is null or p.pin_hash <> '' then
-    return privado.err('Este código no necesita un PIN nuevo');
-  end if;
-  if not privado.pin_valido(p_pin) then
-    return privado.err('El PIN debe ser de 4 a 6 números');
-  end if;
-  update privado.participantes set pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf', 8)) where id = p.id;
-  return jsonb_build_object('ok', true);
 end $$;
 
 -- QR e instrucciones para pagar la entrada (+ el comprobante que ya subiste)
@@ -342,8 +300,8 @@ create or replace function public.datos_pago(p_codigo text) returns jsonb
 language plpgsql security definer set search_path = privado, public as $$
 declare v_err text; c privado.codigos; a privado.ajustes;
 begin
-  v_err := privado.verificar(p_codigo, '');
-  if v_err is not null then return privado.err_acceso(v_err); end if;
+  v_err := privado.verificar(p_codigo);
+  if v_err is not null then return privado.err(v_err); end if;
   select * into c from privado.codigos where codigo = privado.norm(p_codigo);
   select * into a from privado.ajustes where id = 1;
   return privado.pago_json(c) || jsonb_build_object(
@@ -356,8 +314,8 @@ create or replace function public.subir_comprobante(p_codigo text, p_imagen text
 language plpgsql security definer set search_path = privado, public as $$
 declare v_err text; c privado.codigos;
 begin
-  v_err := privado.verificar(p_codigo, '');
-  if v_err is not null then return privado.err_acceso(v_err); end if;
+  v_err := privado.verificar(p_codigo);
+  if v_err is not null then return privado.err(v_err); end if;
   select * into c from privado.codigos where codigo = privado.norm(p_codigo);
   if c.pago_estado = 'aprobado' then
     return privado.err('Tu pago ya fue aprobado.');
@@ -373,8 +331,8 @@ begin
 end $$;
 
 -- Crear o editar el perfil. Un código = un solo perfil, solo con el pago aprobado.
--- Al crearlo se elige un PIN (p_datos.pin) para poder volver a entrar.
-create or replace function public.guardar_perfil(p_codigo text, p_datos jsonb, p_pin text default '') returns jsonb
+-- Si el código ya tiene perfil, esto lo edita (nunca crea otro).
+create or replace function public.guardar_perfil(p_codigo text, p_datos jsonb) returns jsonb
 language plpgsql security definer set search_path = privado, public as $$
 declare
   v_err text; c privado.codigos; p privado.participantes; a privado.ajustes;
@@ -384,11 +342,10 @@ declare
   v_gusta  text := btrim(coalesce(p_datos->>'me_gusta', ''));
   v_no     text := btrim(coalesce(p_datos->>'no_regalar', ''));
   v_talla  text := btrim(coalesce(p_datos->>'talla', ''));
-  v_nuevo_pin text := coalesce(p_datos->>'pin', '');
   v_deseos jsonb;
 begin
-  v_err := privado.verificar(p_codigo, p_pin);
-  if v_err is not null then return privado.err_acceso(v_err); end if;
+  v_err := privado.verificar(p_codigo);
+  if v_err is not null then return privado.err(v_err); end if;
   select * into c from privado.codigos where codigo = privado.norm(p_codigo);
   select * into a from privado.ajustes where id = 1;
 
@@ -409,21 +366,14 @@ begin
 
   p := privado.participante(p_codigo);
   if p.id is null then
-    if exists (select 1 from privado.participantes where codigo = c.codigo) then
-      return privado.err('Ya se creó un perfil con este código.');
-    end if;
     if c.pago_estado <> 'aprobado' then
       return privado.err('Primero el organizador tiene que aprobar tu pago');
     end if;
     if not a.registro_abierto or exists (select 1 from privado.sorteo) then
       return privado.err('El registro ya está cerrado. Habla con el organizador.');
     end if;
-    if not privado.pin_valido(v_nuevo_pin) then
-      return privado.err('Elige un PIN de 4 a 6 números');
-    end if;
-    insert into privado.participantes (codigo, nombre, apodo, foto, me_gusta, no_regalar, talla, deseos, pin_hash)
-    values (c.codigo, v_nombre, v_apodo, v_foto, v_gusta, v_no, v_talla, v_deseos,
-            extensions.crypt(v_nuevo_pin, extensions.gen_salt('bf', 8)))
+    insert into privado.participantes (codigo, nombre, apodo, foto, me_gusta, no_regalar, talla, deseos)
+    values (c.codigo, v_nombre, v_apodo, v_foto, v_gusta, v_no, v_talla, v_deseos)
     returning * into p;
     update privado.codigos set usado_en = now() where codigo = c.codigo;
   else
@@ -439,12 +389,12 @@ begin
 end $$;
 
 -- Guardar solo la lista de deseos (se puede cambiar en cualquier momento)
-create or replace function public.guardar_deseos(p_codigo text, p_deseos jsonb, p_pin text default '') returns jsonb
+create or replace function public.guardar_deseos(p_codigo text, p_deseos jsonb) returns jsonb
 language plpgsql security definer set search_path = privado, public as $$
 declare v_err text; p privado.participantes; v_deseos jsonb;
 begin
-  v_err := privado.verificar(p_codigo, p_pin);
-  if v_err is not null then return privado.err_acceso(v_err); end if;
+  v_err := privado.verificar(p_codigo);
+  if v_err is not null then return privado.err(v_err); end if;
   p := privado.participante(p_codigo);
   if p.id is null then return privado.err('Primero crea tu perfil'); end if;
   begin
@@ -457,12 +407,12 @@ begin
 end $$;
 
 -- Quiénes ya están: SOLO nombre y foto (la lista de deseos se ve recién en el sorteo)
-create or replace function public.participantes(p_codigo text, p_pin text default '') returns jsonb
+create or replace function public.participantes(p_codigo text) returns jsonb
 language plpgsql security definer set search_path = privado, public as $$
 declare v_err text;
 begin
-  v_err := privado.verificar(p_codigo, p_pin);
-  if v_err is not null then return privado.err_acceso(v_err); end if;
+  v_err := privado.verificar(p_codigo);
+  if v_err is not null then return privado.err(v_err); end if;
   if not exists (select 1 from privado.codigos where codigo = privado.norm(p_codigo) and pago_estado = 'aprobado') then
     return privado.err('Tu pago todavía no está aprobado');
   end if;
@@ -473,12 +423,12 @@ end $$;
 
 -- Tu amigo secreto. El SERVIDOR decide si ya es hora: cambiar la hora del celular no sirve.
 -- Si llega la hora y nadie sorteó, el sorteo se hace solo en ese momento.
-create or replace function public.mi_amigo(p_codigo text, p_pin text default '') returns jsonb
+create or replace function public.mi_amigo(p_codigo text) returns jsonb
 language plpgsql security definer set search_path = privado, public as $$
 declare v_err text; a privado.ajustes; yo privado.participantes; amigo privado.participantes;
 begin
-  v_err := privado.verificar(p_codigo, p_pin);
-  if v_err is not null then return privado.err_acceso(v_err); end if;
+  v_err := privado.verificar(p_codigo);
+  if v_err is not null then return privado.err(v_err); end if;
   yo := privado.participante(p_codigo);
   if yo.id is null then return privado.err('Primero crea tu perfil'); end if;
   select * into a from privado.ajustes where id = 1;
@@ -504,32 +454,31 @@ begin
 end $$;
 
 -- =====================================================================
---  Panel de admin: se entra con usuario y contraseña y se recibe un token.
+--  Panel de admin: se entra con el código secreto (8 números) y se recibe un token.
 --  Ojo: el admin NO puede ver quién le toca a quién. Ni el organizador sabe.
 -- =====================================================================
 
-create or replace function public.admin_login(p_usuario text, p_clave text) returns jsonb
+create or replace function public.admin_login(p_clave text) returns jsonb
 language plpgsql security definer set search_path = privado, public as $$
 declare a privado.ajustes; v_ip text := 'admin:' || privado.ip(); v_token text;
 begin
-  if privado.bloqueado(v_ip, 8, 15) then
+  if privado.bloqueado(v_ip, 20, 15) then
     return privado.err('Demasiados intentos. Espera 15 minutos.');
   end if;
   select * into a from privado.ajustes where id = 1;
   if a.admin_hash = '' then
-    return privado.err('Todavía no se creó la cuenta de admin (ver README).');
+    return privado.err('Todavía no se configuró el código de admin (ver README).');
   end if;
-  if lower(btrim(coalesce(p_usuario, ''))) <> lower(a.admin_usuario)
-     or extensions.crypt(coalesce(p_clave, ''), a.admin_hash) <> a.admin_hash then
+  if coalesce(p_clave, '') !~ '^[0-9]{8}$' or extensions.crypt(p_clave, a.admin_hash) <> a.admin_hash then
     perform privado.fallo(v_ip);
-    perform pg_sleep(0.8);
-    return privado.err('Usuario o contraseña incorrectos');
+    perform pg_sleep(0.6);
+    return privado.err('Código incorrecto');
   end if;
   v_token := encode(extensions.gen_random_bytes(32), 'hex');
   delete from privado.sesiones_admin where expira < now();
   insert into privado.sesiones_admin (token_hash, expira)
   values (encode(extensions.digest(v_token, 'sha256'), 'hex'), now() + interval '14 days');
-  return jsonb_build_object('ok', true, 'token', v_token, 'usuario', a.admin_usuario);
+  return jsonb_build_object('ok', true, 'token', v_token);
 end $$;
 
 create or replace function public.admin_logout(p_clave text) returns void
@@ -547,7 +496,7 @@ begin
         'nombre_evento', nombre_evento, 'revelar_en', revelar_en,
         'registro_abierto', registro_abierto, 'fecha_evento', fecha_evento,
         'monto_entrada', monto_entrada, 'pago_instrucciones', pago_instrucciones,
-        'qr_pago', qr_pago, 'admin_usuario', admin_usuario, 'ronda', ronda)
+        'qr_pago', qr_pago, 'ronda', ronda)
       from privado.ajustes where id = 1),
     'ahora', now(),
     'sorteo_hecho', exists (select 1 from privado.sorteo),
@@ -555,7 +504,6 @@ begin
       select jsonb_agg(jsonb_build_object(
           'codigo', c.codigo, 'etiqueta', c.etiqueta, 'creado_en', c.creado_en,
           'usado_en', c.usado_en, 'nombre', p.nombre, 'foto', p.foto <> '',
-          'tiene_pin', coalesce(p.pin_hash <> '', false),
           'pago_estado', c.pago_estado, 'pago_nota', c.pago_nota,
           'comprobante_en', c.comprobante_en, 'tiene_comprobante', c.comprobante <> '')
         order by c.creado_en, c.codigo)
@@ -584,15 +532,6 @@ begin
     pago_revisado_en = now()
   where codigo = privado.norm(p_codigo);
   if not found then raise exception 'Ese código no existe'; end if;
-end $$;
-
--- Si alguien olvidó su PIN: lo borra y la persona crea uno nuevo al entrar
-create or replace function public.admin_reiniciar_pin(p_clave text, p_codigo text) returns void
-language plpgsql security definer set search_path = privado, public as $$
-begin
-  perform privado.exigir_admin(p_clave);
-  update privado.participantes set pin_hash = '' where codigo = privado.norm(p_codigo);
-  delete from privado.intentos where clave = 'pin:' || privado.norm(p_codigo);
 end $$;
 
 create or replace function public.admin_crear_codigos(p_clave text, p_etiquetas text[]) returns jsonb
@@ -661,8 +600,8 @@ create or replace function public.admin_cambiar_clave(p_clave text, p_nueva text
 language plpgsql security definer set search_path = privado, public as $$
 begin
   perform privado.exigir_admin(p_clave);
-  if char_length(coalesce(p_nueva, '')) < 6 then
-    raise exception 'La nueva contraseña debe tener al menos 6 caracteres';
+  if coalesce(p_nueva, '') !~ '^[0-9]{8}$' then
+    raise exception 'El nuevo código debe tener exactamente 8 números';
   end if;
   update privado.ajustes set admin_hash = extensions.crypt(p_nueva, extensions.gen_salt('bf', 10)) where id = 1;
   -- cierra las otras sesiones
@@ -690,10 +629,10 @@ begin
   for r in
     select p.oid::regprocedure as fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in (
-      'estado', 'entrar', 'crear_pin', 'datos_pago', 'subir_comprobante', 'guardar_perfil',
+      'estado', 'entrar', 'datos_pago', 'subir_comprobante', 'guardar_perfil',
       'guardar_deseos', 'participantes', 'mi_amigo',
       'admin_login', 'admin_logout', 'admin_estado', 'admin_comprobante', 'admin_revisar_pago',
-      'admin_reiniciar_pin', 'admin_crear_codigos', 'admin_borrar_codigo', 'admin_guardar_ajustes',
+      'admin_crear_codigos', 'admin_borrar_codigo', 'admin_guardar_ajustes',
       'admin_sortear', 'admin_reiniciar_sorteo', 'admin_cambiar_clave')
   loop
     execute format('revoke all on function %s from public', r.fn);

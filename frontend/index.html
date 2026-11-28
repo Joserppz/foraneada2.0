@@ -64,9 +64,23 @@
       <p class="contador-nota" id="contador-nota">Cargando...</p>
     </header>
 
+    <section class="evento" aria-label="Cuándo y dónde es el intercambio">
+      <div class="evento-calendario" aria-hidden="true">
+        <span class="evento-dia">Sáb</span>
+        <span class="evento-num">12</span>
+        <span class="evento-mes">Dic</span>
+      </div>
+      <div class="evento-info">
+        <p class="evento-etiqueta">El intercambio de regalos</p>
+        <h2 class="marker">Sábado 12 de diciembre</h2>
+        <p class="evento-hora">Desde las 14:00</p>
+        <p class="evento-lugar" id="evento-lugar"></p>
+      </div>
+    </section>
+
     <div id="demo-aviso" class="demo-aviso" hidden>
       <b>Modo demo</b> — todavía no está conectada la base de datos, así que todo se guarda solo en tu navegador.
-      Prueba con el código <code>DEMO-0001</code> y aprueba tu pago en el admin (usuario <code>demo</code>, contraseña <code>demo</code>).
+      Prueba con el código <code>DEMO-0001</code> y aprueba tu pago en el admin (código de admin de la demo: <code>12345678</code>).
     </div>
 
     <!-- Panel principal: cambia según si ya entraste / creaste perfil -->
@@ -143,7 +157,6 @@
           <p>Dinámicas para pasarla bien. Ven con ganas.</p>
         </article>
       </div>
-      <p class="info-fecha" id="info-fecha" hidden></p>
     </section>
 
     <section class="seccion auspician">

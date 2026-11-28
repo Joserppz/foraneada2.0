@@ -271,6 +271,34 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
 .contador.listo b { color: var(--verde-neon); text-shadow: 0 0 12px rgba(70, 240, 138, .7); }
 .contador-nota { margin: .9rem 0 0; color: rgba(255, 253, 248, .78); font-weight: 600; }
 
+/* tarjeta fija del evento: calendario + lugar */
+.evento {
+  display: flex; align-items: stretch;
+  max-width: 620px; margin: 0 auto 26px;
+  background: var(--crema); color: var(--tinta);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+  overflow: hidden;
+  transform: rotate(.6deg);
+}
+.evento-calendario {
+  flex: 0 0 104px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--rojo); color: var(--crema);
+  border-right: 3px dashed var(--crema);
+  padding: 12px 6px;
+}
+.evento-dia, .evento-mes { font-family: var(--f-pixel); font-size: .95rem; letter-spacing: .12em; text-transform: uppercase; }
+.evento-num { font-family: var(--f-grunge); font-size: 3.4rem; line-height: 1; }
+.evento-info { padding: 16px 18px; min-width: 0; }
+.evento-etiqueta { margin: 0; font-family: var(--f-pixel); font-size: .78rem; color: var(--verde); letter-spacing: .06em; }
+.evento-info h2 { margin: .1rem 0 0; font-size: 1.6rem; color: var(--rojo); line-height: 1.1; }
+.evento-hora { margin: .15rem 0 .45rem; font-weight: 900; }
+.evento-lugar { margin: 0; font-size: .93rem; color: var(--tinta-suave); line-height: 1.4; }
+.evento-lugar b { color: var(--tinta); }
+.evento-oculto { font-style: italic; }
+.evento-mapa { display: inline-block; margin-top: 4px; color: var(--verde); font-weight: 900; }
+
 .demo-aviso {
   margin: 0 auto 22px; max-width: 640px;
   padding: .7rem 1rem;
@@ -342,8 +370,6 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
 .form-codigo input::placeholder { color: #c9bfae; }
 .form-codigo input:focus { outline: 3px solid var(--verde); outline-offset: 2px; }
 .error { color: var(--rojo); font-weight: 800; margin: .6rem 0 0; min-height: 1.2em; }
-.form-codigo.con-pin input[readonly] { background: var(--crema-2); color: var(--tinta-suave); }
-.input-pin { letter-spacing: .5em !important; flex: 0 1 150px !important; }
 .ticket-pie {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
   margin-top: 10px; padding-top: 12px;
@@ -617,7 +643,6 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
 .info-card h3 { margin: 0; font-family: var(--f-marker); font-weight: 400; font-size: clamp(1.1rem, 2.2vw, 1.45rem); line-height: 1.1; color: var(--rojo); }
 .info-card p { margin: .3rem 0 0; font-size: .88rem; line-height: 1.35; color: var(--tinta-suave); }
 .info-card p b { color: var(--tinta); }
-.info-fecha { margin: 22px 0 0; text-align: center; font-weight: 800; font-size: 1.1rem; }
 
 /* auspiciadores */
 .auspician {
@@ -755,8 +780,6 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
 
 /* lista de deseos */
 .campo-deseos { display: flex; flex-direction: column; gap: 4px; }
-.campo-pin input { max-width: 220px; letter-spacing: .4em; font-family: var(--f-pixel); }
-.campo-pin .ayuda { font-weight: 600; }
 .codigo-mio { font-size: .82rem; color: var(--tinta-suave); margin: 0 0 .6rem; }
 .codigo-mio code { background: var(--tinta); color: var(--amarillo); padding: .1em .45em; border-radius: 4px; }
 .etiqueta-campo { font-weight: 900; font-size: 1rem; }
@@ -824,9 +847,11 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
   .ticket-cuerpo { padding: 18px 16px 14px; }
   .form-codigo .btn { flex: 1 1 100%; }
   .ticket-pie { justify-content: center; text-align: center; }
-  .input-pin { flex: 1 1 100% !important; }
   .ticket-pie .btn-wsp { width: 100%; }
   .hero { padding-top: 22px; }
+  .evento-calendario { flex-basis: 84px; }
+  .evento-num { font-size: 2.8rem; }
+  .evento-info h2 { font-size: 1.35rem; }
   .pago-grid { grid-template-columns: 1fr; }
   .qr-marco { max-width: 260px; margin: 0 auto; }
   .deseo-nuevo { grid-template-columns: 1fr; }

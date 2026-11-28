@@ -1,9 +1,9 @@
 // MODO DEMO: imita las funciones de Supabase usando localStorage.
 // Solo se usa cuando no configuraste VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY.
-// Admin de la demo: usuario "demo", contraseña "demo". Código libre para probar: DEMO-0001
-// (Tu cuenta real de admin NO va aquí: se crea en Supabase, ver README.)
+// Código de admin de la demo: 12345678. Código libre para probar: DEMO-0001
+// (Tu código real de admin NO va aquí: se guarda en Supabase, ver README.)
 
-const KEY = 'foraneada_demo_v3';
+const KEY = 'foraneada_demo_v4';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const ahoraIso = () => new Date().toISOString();
 const err = (error, extra = {}) => ({ ok: false, error, ...extra });
@@ -24,7 +24,7 @@ function semilla() {
     ['Lucía', 'Lu', 'Stickers, cuadernos, todo lo kawaii', '', 'M', ['Stickers kawaii', 'Cuaderno de tapa dura', 'Marcadores pastel']],
   ];
   const p = gente.map(([nombre, apodo, me_gusta, no_regalar, talla, deseos], i) => ({
-    id: 'demo-' + i, codigo: 'DEMOPER' + i, nombre, apodo, foto: '', me_gusta, no_regalar, talla, pin: '1234',
+    id: 'demo-' + i, codigo: 'DEMOPER' + i, nombre, apodo, foto: '', me_gusta, no_regalar, talla,
     deseos: deseos.map((texto) => ({ texto, link: '' })),
   }));
   const codigo = (c, etiqueta, extra) => ({
@@ -34,8 +34,7 @@ function semilla() {
   return {
     ajustes: {
       nombre_evento: 'La Foraneada 2.0', revelar_en: proximoLunesBolivia(), registro_abierto: true,
-      fecha_evento: '', monto_entrada: 'Bs 30', pago_instrucciones: '', qr_pago: '', ronda: 0,
-      admin_usuario: 'demo',
+      monto_entrada: 'Bs 30', pago_instrucciones: '', qr_pago: '', ronda: 0,
     },
     codigos: [
       ...p.map((x) => codigo(x.codigo, x.nombre, { usado_en: ahoraIso(), pago_estado: 'aprobado' })),
@@ -43,7 +42,7 @@ function semilla() {
     ],
     participantes: p,
     sorteo: [],
-    clave: 'demo',
+    clave: '12345678',
     tokens: [],
   };
 }
@@ -77,14 +76,8 @@ function limpiarDeseos(d) {
 }
 
 // Igual que privado.verificar: devuelve null si todo bien, o la respuesta de error
-function verificar(s, codigo, pin) {
-  const c = s.codigos.find((k) => k.codigo === norm(codigo));
-  if (!c) return err('Ese código no existe. Revísalo bien.');
-  const p = s.participantes.find((x) => x.codigo === c.codigo);
-  if (p && p.pin) {
-    if (!pin) return err('Ya se creó un perfil con este código. Si es tuyo, ingresa tu PIN.', { pin_requerido: true });
-    if (pin !== p.pin) return err('PIN incorrecto');
-  }
+function verificar(s, codigo) {
+  if (!s.codigos.some((k) => k.codigo === norm(codigo))) return err('Ese código no existe. Revísalo bien.');
   return null;
 }
 
@@ -112,28 +105,19 @@ const fns = {
     const a = s.ajustes;
     return {
       nombre_evento: a.nombre_evento, revelar_en: a.revelar_en, registro_abierto: a.registro_abierto,
-      monto_entrada: a.monto_entrada, fecha_evento: a.fecha_evento,
+      monto_entrada: a.monto_entrada,
       ahora: ahoraIso(), total_participantes: s.participantes.length, sorteo_hecho: s.sorteo.length > 0,
     };
   },
-  entrar(s, { p_codigo, p_pin }) {
-    const e = verificar(s, p_codigo, p_pin);
+  entrar(s, { p_codigo }) {
+    const e = verificar(s, p_codigo);
     if (e) return e;
     const c = s.codigos.find((x) => x.codigo === norm(p_codigo));
     const p = s.participantes.find((x) => x.codigo === c.codigo);
-    return { ok: true, codigo: c.codigo, pago: pago(c), necesita_pin: !!p && !p.pin, perfil: perfil(p) };
-  },
-  crear_pin(s, { p_codigo, p_pin }) {
-    const e = verificar(s, p_codigo, '');
-    if (e) return e;
-    const p = s.participantes.find((x) => x.codigo === norm(p_codigo));
-    if (!p || p.pin) return err('Este código no necesita un PIN nuevo');
-    if (!/^\d{4,6}$/.test(p_pin || '')) return err('El PIN debe ser de 4 a 6 números');
-    p.pin = p_pin;
-    return { ok: true };
+    return { ok: true, codigo: c.codigo, pago: pago(c), perfil: perfil(p) };
   },
   datos_pago(s, { p_codigo }) {
-    const e = verificar(s, p_codigo, '');
+    const e = verificar(s, p_codigo);
     if (e) return e;
     const c = s.codigos.find((x) => x.codigo === norm(p_codigo));
     return {
@@ -142,7 +126,7 @@ const fns = {
     };
   },
   subir_comprobante(s, { p_codigo, p_imagen }) {
-    const e = verificar(s, p_codigo, '');
+    const e = verificar(s, p_codigo);
     if (e) return e;
     const c = s.codigos.find((x) => x.codigo === norm(p_codigo));
     if (c.pago_estado === 'aprobado') return err('Tu pago ya fue aprobado.');
@@ -150,8 +134,8 @@ const fns = {
     Object.assign(c, { comprobante: p_imagen, comprobante_en: ahoraIso(), pago_estado: 'pendiente', pago_nota: '' });
     return { ok: true, ...pago(c) };
   },
-  guardar_perfil(s, { p_codigo, p_datos, p_pin }) {
-    const e = verificar(s, p_codigo, p_pin);
+  guardar_perfil(s, { p_codigo, p_datos }) {
+    const e = verificar(s, p_codigo);
     if (e) return e;
     const c = s.codigos.find((x) => x.codigo === norm(p_codigo));
     const d = Object.fromEntries(['nombre', 'apodo', 'foto', 'me_gusta', 'no_regalar', 'talla'].map((k) => [k, String(p_datos[k] || '').trim()]));
@@ -162,8 +146,7 @@ const fns = {
     if (!p) {
       if (c.pago_estado !== 'aprobado') return err('Primero el organizador tiene que aprobar tu pago');
       if (!s.ajustes.registro_abierto || s.sorteo.length) return err('El registro ya está cerrado. Habla con el organizador.');
-      if (!/^\d{4,6}$/.test(p_datos.pin || '')) return err('Elige un PIN de 4 a 6 números');
-      p = { id: 'p-' + Date.now(), codigo: c.codigo, ...d, deseos, pin: p_datos.pin };
+      p = { id: 'p-' + Date.now(), codigo: c.codigo, ...d, deseos };
       s.participantes.push(p);
       c.usado_en = ahoraIso();
     } else {
@@ -172,22 +155,22 @@ const fns = {
     }
     return { ok: true, ...perfil(p) };
   },
-  guardar_deseos(s, { p_codigo, p_deseos, p_pin }) {
-    const e = verificar(s, p_codigo, p_pin);
+  guardar_deseos(s, { p_codigo, p_deseos }) {
+    const e = verificar(s, p_codigo);
     if (e) return e;
     const p = s.participantes.find((x) => x.codigo === norm(p_codigo));
     if (!p) return err('Primero crea tu perfil');
     try { p.deseos = limpiarDeseos(p_deseos); } catch (x) { return err(x.message); }
     return { ok: true, deseos: p.deseos };
   },
-  participantes(s, { p_codigo, p_pin }) {
-    const e = verificar(s, p_codigo, p_pin);
+  participantes(s, { p_codigo }) {
+    const e = verificar(s, p_codigo);
     if (e) return e;
     if (s.codigos.find((x) => x.codigo === norm(p_codigo)).pago_estado !== 'aprobado') return err('Tu pago todavía no está aprobado');
     return { ok: true, lista: s.participantes.map((p) => ({ id: p.id, nombre: p.nombre, foto: p.foto })) };
   },
-  mi_amigo(s, { p_codigo, p_pin }) {
-    const e = verificar(s, p_codigo, p_pin);
+  mi_amigo(s, { p_codigo }) {
+    const e = verificar(s, p_codigo);
     if (e) return e;
     const yo = s.participantes.find((x) => x.codigo === norm(p_codigo));
     if (!yo) return err('Primero crea tu perfil');
@@ -197,13 +180,11 @@ const fns = {
     if (!par) return { ok: true, listo: true, amigo: null, ronda: s.ajustes.ronda, mensaje: 'Te registraste después del sorteo. Habla con el organizador.' };
     return { ok: true, listo: true, ronda: s.ajustes.ronda, amigo: perfil(s.participantes.find((p) => p.id === par.recibe)) };
   },
-  admin_login(s, { p_usuario, p_clave }) {
-    if (String(p_usuario || '').trim().toLowerCase() !== s.ajustes.admin_usuario || p_clave !== s.clave) {
-      return err('Usuario o contraseña incorrectos');
-    }
+  admin_login(s, { p_clave }) {
+    if (p_clave !== s.clave) return err('Código incorrecto');
     const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
     s.tokens.push(token);
-    return { ok: true, token, usuario: s.ajustes.admin_usuario };
+    return { ok: true, token };
   },
   admin_logout(s, { p_clave }) {
     s.tokens = s.tokens.filter((t) => t !== p_clave);
@@ -216,7 +197,7 @@ const fns = {
       codigos: s.codigos.map((c) => {
         const p = s.participantes.find((x) => x.codigo === c.codigo);
         const { comprobante, ...resto } = c;
-        return { ...resto, tiene_comprobante: !!comprobante, nombre: p?.nombre ?? null, foto: !!p?.foto, tiene_pin: !!p?.pin };
+        return { ...resto, tiene_comprobante: !!comprobante, nombre: p?.nombre ?? null, foto: !!p?.foto };
       }),
     };
   },
@@ -233,12 +214,6 @@ const fns = {
     }
     c.pago_estado = p_aprobar ? 'aprobado' : 'rechazado';
     c.pago_nota = p_aprobar ? '' : String(p_nota || '').slice(0, 200);
-    return null;
-  },
-  admin_reiniciar_pin(s, { p_clave, p_codigo }) {
-    admin(s, p_clave);
-    const p = s.participantes.find((x) => x.codigo === norm(p_codigo));
-    if (p) p.pin = '';
     return null;
   },
   admin_crear_codigos(s, { p_clave, p_etiquetas }) {
@@ -264,7 +239,7 @@ const fns = {
   },
   admin_guardar_ajustes(s, { p_clave, p_datos }) {
     admin(s, p_clave);
-    for (const k of ['nombre_evento', 'revelar_en', 'registro_abierto', 'fecha_evento', 'monto_entrada', 'pago_instrucciones', 'qr_pago']) {
+    for (const k of ['nombre_evento', 'revelar_en', 'registro_abierto', 'monto_entrada', 'pago_instrucciones', 'qr_pago']) {
       if (p_datos[k] !== undefined && p_datos[k] !== null) s.ajustes[k] = p_datos[k];
     }
     return null;
@@ -281,7 +256,7 @@ const fns = {
   },
   admin_cambiar_clave(s, { p_clave, p_nueva }) {
     admin(s, p_clave);
-    if (String(p_nueva || '').length < 6) throw new Error('La nueva contraseña debe tener al menos 6 caracteres');
+    if (!/^\d{8}$/.test(p_nueva || '')) throw new Error('El nuevo código debe tener exactamente 8 números');
     s.clave = p_nueva;
     return null;
   },

@@ -1,13 +1,12 @@
-import { api, DEMO, formatoCodigo } from './api.js';
+import { api, DEMO, EVENTO, LS_TOKEN_ADMIN, formatoCodigo } from './api.js';
 import { $, $$, esc, fechaBonita, toast, isoAInputBolivia, inputBoliviaAIso, comprimirFoto } from './util.js';
 
-const LS_TOKEN = 'foraneada_admin_token';
 // "clave" es el token de la sesión (no la contraseña): dura 14 días o hasta cerrar sesión
-let clave = (() => { try { return localStorage.getItem(LS_TOKEN) || ''; } catch { return ''; } })();
+let clave = (() => { try { return localStorage.getItem(LS_TOKEN_ADMIN) || ''; } catch { return ''; } })();
 function guardarToken(t) {
   try {
-    if (t) localStorage.setItem(LS_TOKEN, t);
-    else localStorage.removeItem(LS_TOKEN);
+    if (t) localStorage.setItem(LS_TOKEN_ADMIN, t);
+    else localStorage.removeItem(LS_TOKEN_ADMIN);
   } catch { /* nada */ }
 }
 let datos = null;
@@ -22,8 +21,9 @@ const mensaje = (c) =>
   `${c.etiqueta ? `¡Hola ${c.etiqueta}! ` : ''}Tu código es: *${formatoCodigo(c.codigo)}*\n\n` +
   `Entra aquí:\n${urlCodigo(c.codigo)}\n\n` +
   `1. Paga tu entrada (${datos?.ajustes?.monto_entrada || 'Bs 30'}) con el QR y sube tu comprobante\n` +
-  `2. Cuando lo apruebe, arma tu perfil, tu lista de deseos y elige un PIN\n` +
-  `${datos?.ajustes?.revelar_en ? `3. El ${fechaBonita(datos.ajustes.revelar_en)} descubres a quién le regalas` : ''}`;
+  `2. Cuando lo apruebe, arma tu perfil y tu lista de deseos\n` +
+  `${datos?.ajustes?.revelar_en ? `3. El ${fechaBonita(datos.ajustes.revelar_en)} descubres a quién le regalas\n` : ''}` +
+  `\nEl intercambio es el ${EVENTO.fecha}, ${EVENTO.hora}.`;
 
 const ESTADOS = {
   sin: ['No pagó todavía', ''],
@@ -109,7 +109,6 @@ function filaCodigo(c, modo = 'normal') {
       <button class="btn btn-chico btn-fantasma" data-copiar="${esc(c.codigo)}">Copiar</button>
       ${c.tiene_comprobante ? `<button class="btn btn-chico btn-fantasma" data-ver="${esc(c.codigo)}" title="Ver comprobante">Comprobante</button>` : ''}
       ${c.pago_estado !== 'aprobado' ? `<button class="btn btn-chico btn-fantasma" data-pagado="${esc(c.codigo)}" title="Marcar como pagado (efectivo)">Pagó en efectivo</button>` : ''}
-      ${c.nombre ? `<button class="btn btn-chico btn-fantasma" data-pin="${esc(c.codigo)}" title="Si olvidó su PIN">Reiniciar PIN</button>` : ''}
       <button class="btn btn-chico btn-borrar" data-borrar="${esc(c.codigo)}" aria-label="Borrar ${esc(c.codigo)}" title="Borrar">&times;</button>`;
   return `
     <div class="fila-codigo ${cls}">
@@ -126,7 +125,6 @@ function fillAjustes(f, a) {
   f.revelar_en.value = isoAInputBolivia(a.revelar_en);
   f.monto_entrada.value = a.monto_entrada || '';
   f.pago_instrucciones.value = a.pago_instrucciones || '';
-  f.fecha_evento.value = a.fecha_evento || '';
   f.registro_abierto.checked = a.registro_abierto;
 }
 
@@ -163,15 +161,6 @@ function render() {
   $$('[data-pagado]').forEach((b) => b.addEventListener('click', () => {
     const c = cods.find((x) => x.codigo === b.dataset.pagado);
     if (confirm(`¿Marcar a ${c.etiqueta || c.codigo} como que ya pagó (por ejemplo en efectivo)?`)) revisar(c.codigo, true);
-  }));
-  $$('[data-pin]').forEach((b) => b.addEventListener('click', async () => {
-    const c = cods.find((x) => x.codigo === b.dataset.pin);
-    if (!confirm(`¿Reiniciar el PIN de ${c.nombre}? La próxima vez que entre con su código tendrá que crear uno nuevo.`)) return;
-    try {
-      await api.admin.reiniciarPin(clave, c.codigo);
-      toast('PIN reiniciado. Avísale que entre y cree uno nuevo.', 'bien');
-      cargar();
-    } catch (e) { toast(e.message, 'mal'); }
   }));
   $$('[data-copiar]').forEach((b) => b.addEventListener('click', () => copiar(mensaje(cods.find((c) => c.codigo === b.dataset.copiar)))));
   $$('[data-borrar]').forEach((b) => b.addEventListener('click', async () => {
@@ -228,7 +217,7 @@ $('#form-login').addEventListener('submit', async (e) => {
   btn.disabled = true;
   $('#error-login').textContent = '';
   try {
-    const r = await api.admin.login($('#usuario').value, $('#clave').value);
+    const r = await api.admin.login($('#clave').value.trim());
     clave = r.token;
     guardarToken(clave);
     $('#clave').value = '';
@@ -282,7 +271,6 @@ $('#form-ajustes').addEventListener('submit', async (e) => {
     revelar_en: inputBoliviaAIso(f.revelar_en.value),
     monto_entrada: f.monto_entrada.value.trim(),
     pago_instrucciones: f.pago_instrucciones.value.trim(),
-    fecha_evento: f.fecha_evento.value.trim(),
     registro_abierto: f.registro_abierto.checked,
   };
   if (qrNuevo !== undefined) cambios.qr_pago = qrNuevo;
@@ -300,7 +288,7 @@ $('#form-clave').addEventListener('submit', async (e) => {
   try {
     await api.admin.cambiarClave(clave, nueva);
     $('#nueva-clave').value = '';
-    toast('Contraseña cambiada. Las otras sesiones se cerraron.', 'bien');
+    toast('Código cambiado. Las otras sesiones se cerraron.', 'bien');
   } catch (err) { toast(err.message, 'mal'); }
 });
 
