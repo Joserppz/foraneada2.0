@@ -2,8 +2,9 @@
 // Si no hay variables de entorno, la página funciona en "modo demo" con datos de prueba
 // guardados en el navegador, para poder verla sin configurar nada.
 
-const URL = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '');
-const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const URL = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, '');
+// Sirve con cualquiera de los dos nombres (Supabase ahora la llama "publishable key")
+const KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
 
 export const DEMO = !URL || !KEY;
 
