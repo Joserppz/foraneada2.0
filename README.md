@@ -1,4 +1,4 @@
-# 🎁 La Foraneada 2.0 · Amigo Secreto
+# La Foraneada 2.0 · Amigo Secreto
 
 Página para el intercambio de regalos de **La Foraneada 2.0 – Evento de Navidad**.
 
@@ -15,12 +15,13 @@ Página para el intercambio de regalos de **La Foraneada 2.0 – Evento de Navid
 - En "Los que ya están" solo se ve **nombre y foto**. La lista de deseos solo la ve quien te toca.
 - Un **contador** muestra cuánto falta para el **lunes 30 de noviembre a las 00:00 (hora Bolivia)**.
 - A esa hora cada uno abre su regalo y ve **solo a quién le toca**, con **su lista de deseos**.
-- El sorteo lo hace el **servidor**, totalmente al azar (no importa el orden de registro):
-  a cada uno le toca otra persona, sin repetir y sin sacarse a sí mismo. Cambiar la hora del
+- El sorteo lo hace el **servidor** como una **ronda al azar**: mezcla a todos en un orden
+  aleatorio (no importa el orden de registro) y cada uno le regala al siguiente. Nadie se saca
+  a sí mismo y nunca quedan dos regalándose entre ellos. Cambiar la hora del
   celular no sirve de nada, y **ni el organizador puede ver quién le toca a quién**.
 - El organizador puede **reiniciar el sorteo** en cualquier momento, incluso después de revelarlo.
 
-## 🧱 Qué se usa
+## Qué se usa
 
 | Parte | Herramienta | Costo |
 |---|---|---|
@@ -54,7 +55,7 @@ video-papa-noel/         → script que generó el disfraz del video (no se publ
 
 ---
 
-## 🚀 Ponerlo en línea (unos 10 minutos)
+## Ponerlo en línea (unos 10 minutos)
 
 ### 1. Supabase (back)
 
@@ -64,7 +65,7 @@ video-papa-noel/         → script que generó el disfraz del video (no se publ
    ```sql
    select privado.configurar_admin('TU_USUARIO', 'TU_CONTRASEÑA');
    ```
-   ⚠️ El repo es público: **nunca** escribas tu contraseña en un archivo del repo.
+   El repo es público: **nunca** escribas tu contraseña en un archivo del repo.
    Esa línea solo se corre en Supabase. Si un día la olvidas, vuelve a correrla.
 4. Ve a **Project Settings → API** y copia:
    - **Project URL** → `https://xxxx.supabase.co`
@@ -79,14 +80,16 @@ video-papa-noel/         → script que generó el disfraz del video (no se publ
 4. En **Environment Variables** agrega:
    - `VITE_SUPABASE_URL` = tu Project URL
    - `VITE_SUPABASE_ANON_KEY` = tu anon/publishable key
-5. **Deploy** ✅
+5. **Deploy** 
 
 > Si cambias las variables después, haz **Redeploy**, porque Vite las mete al compilar.
 
 ### 3. Crear los códigos
 
-1. Toca el botón **🔑 Admin** (arriba a la derecha) o entra a `https://tu-pagina.vercel.app/admin`
-   con tu usuario y contraseña. La sesión dura 14 días en ese navegador.
+1. El acceso al panel está **escondido**: en cualquier pantalla de la página escribe tu código
+   secreto (con el teclado, o dentro de cualquier campo en el celular) y se abre el panel.
+   El código se cambia en `frontend/src/main.js` (`SECRETO_ADMIN`). También puedes ir directo a
+   `https://tu-pagina.vercel.app/admin`. Entras con tu usuario y contraseña; la sesión dura 14 días.
 2. En **Crear códigos** escribe un nombre por línea (las 15 personas) → **Generar códigos**.
 3. Tu QR ya viene puesto (`frontend/public/img/qr-pago.png`). Si cambia, súbelo en
    **Ajustes → Subir QR**. Ahí también pones el costo (Bs 30) e instrucciones opcionales.
@@ -94,8 +97,8 @@ video-papa-noel/         → script que generó el disfraz del video (no se publ
    que entra directo con su código y explica los pasos.
 5. Cuando alguien sube su comprobante aparece en **Pagos por revisar**: ábrelo, revisa que
    el depósito te llegó y toca **Aprobar** (o **Rechazar** con un motivo que la persona verá).
-   Si alguien te paga en efectivo, usa **💵 Pagó** en su fila.
-6. Si alguien olvida su PIN, toca **🔑 PIN** en su fila: al entrar con su código creará uno nuevo.
+   Si alguien te paga en efectivo, usa **Pagó en efectivo** en su fila.
+6. Si alguien olvida su PIN, toca **Reiniciar PIN** en su fila: al entrar con su código creará uno nuevo.
 7. En **Ajustes** también puedes cambiar la hora de revelación y la fecha/lugar del evento.
 
 El número de WhatsApp para pedir códigos está en `frontend/src/api.js` (`WHATSAPP_ORGANIZADOR`).
@@ -105,7 +108,7 @@ el registro se cierra solo.
 
 ---
 
-## 💻 Probarlo en tu compu
+## Probarlo en tu compu
 
 ```bash
 cd frontend
@@ -129,7 +132,7 @@ Atajo útil: `/?sinvideo` salta el video (para pruebas).
 
 ---
 
-## 🎅 El video
+## El video
 
 `frontend/public/video/foraneada-santa.mp4` se generó desde el video original con
 `video-papa-noel/video/santa.py`, que usa MediaPipe para detectar la cara y la ropa en cada cuadro:

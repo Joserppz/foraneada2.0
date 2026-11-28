@@ -20,4 +20,4 @@ Se puede volver a correr sin perder datos (solo actualiza las funciones).
 - Panel: `admin_login` (usuario + contraseña → token de 14 días) y las `admin_*`, que reciben ese token.
 
 `mi_amigo` solo devuelve el resultado cuando la hora **del servidor** ya pasó `revelar_en`,
-y si nadie sorteó todavía, hace el sorteo en ese momento (al azar, sin que nadie se saque a sí mismo).
+y si nadie sorteó todavía, hace el sorteo en ese momento (ronda al azar: nadie se saca a sí mismo).

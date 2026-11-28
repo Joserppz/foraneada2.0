@@ -22,6 +22,12 @@ const st = {
 };
 let vigilaPago = null;
 
+const ICO_SONIDO = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" fill="currentColor"/></svg>';
+const ICO_MUTE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zm12.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z" fill="currentColor"/></svg>';
+const ICO_CAMARA = '<svg class="ico-dibujo" viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><rect x="5" y="14" width="38" height="26" rx="5" fill="#fbf3e2" stroke="#1d1915" stroke-width="3"/><path d="M17 14l3-5h8l3 5" fill="#fbf3e2" stroke="#1d1915" stroke-width="3" stroke-linejoin="round"/><circle cx="24" cy="27" r="7.5" fill="#46f08a" stroke="#1d1915" stroke-width="3"/><circle cx="37" cy="20" r="2" fill="#d42a33"/></svg>';
+const ICO_RECIBO = '<svg class="ico-dibujo" viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path d="M11 5h26v38l-4.3-3-4.4 3-4.3-3-4.3 3-4.4-3L11 43z" fill="#fbf3e2" stroke="#1d1915" stroke-width="3" stroke-linejoin="round"/><path d="M17 15h14M17 22h14M17 29h8" stroke="#d42a33" stroke-width="3" stroke-linecap="round"/></svg>';
+const ICO_CANDADO = '<svg viewBox="0 0 32 36" width="30" height="34" aria-hidden="true"><path d="M9 16v-5a7 7 0 0 1 14 0v5" fill="none" stroke="#1d1915" stroke-width="4"/><rect x="4" y="15" width="24" height="18" rx="4" fill="#ffe45c" stroke="#1d1915" stroke-width="3"/><circle cx="16" cy="24" r="2.6" fill="#1d1915"/></svg>';
+
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* nada */ } };
 const ssGet = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
@@ -30,7 +36,7 @@ const ahora = () => Date.now() + st.offset;
 const revelado = () => st.estado && ahora() >= Date.parse(st.estado.revelar_en);
 const montoEntrada = () => st.estado?.monto_entrada || 'Bs 30';
 const linkPedirCodigo = () => `https://wa.me/${WHATSAPP_ORGANIZADOR}?text=${encodeURIComponent(
-  '¡Hola! 🎄 Quiero mi código para el amigo secreto de La Foraneada 2.0.\nMi nombre es: ')}`;
+  '¡Hola! Quiero mi código para el amigo secreto de La Foraneada 2.0.\nMi nombre es: ')}`;
 const linkAyuda = (txt) => `https://wa.me/${WHATSAPP_ORGANIZADOR}?text=${encodeURIComponent(txt)}`;
 
 // ======================================================= INTRO
@@ -56,9 +62,9 @@ function reproducirIntro() {
   if (video.error || video.readyState === 0 || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) video.load();
   try { video.currentTime = 0; videoFondo.currentTime = 0; } catch { /* aún no cargó */ }
   video.muted = false;
-  $('#btn-sonido').textContent = '🔊';
+  $('#btn-sonido').innerHTML = ICO_SONIDO;
   video.play()
-    .catch(() => { video.muted = true; $('#btn-sonido').textContent = '🔇'; return video.play(); })
+    .catch(() => { video.muted = true; $('#btn-sonido').innerHTML = ICO_MUTE; return video.play(); })
     .catch(() => mostrarVelo('Toca para reproducir'));
   videoFondo.play().catch(() => {});
 }
@@ -95,7 +101,7 @@ $('#btn-saltar').addEventListener('click', () => terminarIntro());
 $('#btn-ver-video').addEventListener('click', volverAVerIntro);
 $('#btn-sonido').addEventListener('click', () => {
   video.muted = !video.muted;
-  $('#btn-sonido').textContent = video.muted ? '🔇' : '🔊';
+  $('#btn-sonido').innerHTML = video.muted ? ICO_MUTE : ICO_SONIDO;
   $('#btn-sonido').setAttribute('aria-label', video.muted ? 'Activar sonido' : 'Silenciar');
 });
 video.addEventListener('ended', () => terminarIntro());
@@ -107,6 +113,26 @@ video.addEventListener('timeupdate', () => {
 addEventListener('keydown', (e) => {
   if (!intro.hidden && e.key === 'Escape') terminarIntro();
 });
+
+// ======================================================= ACCESO OCULTO DEL ADMIN
+// No hay botón visible: escribiendo el código secreto en cualquier parte
+// (con el teclado, o dentro de cualquier campo en el celular) se abre el panel.
+// Ojo: esto solo esconde la entrada; lo que protege el panel es el usuario y la contraseña.
+const SECRETO_ADMIN = '23032006';
+let teclas = '';
+const irAlAdmin = () => { location.href = '/admin.html'; };
+addEventListener('keydown', (e) => {
+  if (!/^\d$/.test(e.key || '')) return;
+  teclas = (teclas + e.key).slice(-SECRETO_ADMIN.length);
+  if (teclas === SECRETO_ADMIN) irAlAdmin();
+});
+addEventListener('input', (e) => {
+  const v = String(e.target?.value || '').replace(/\D/g, '');
+  if (v.includes(SECRETO_ADMIN)) {
+    e.target.value = '';
+    irAlAdmin();
+  }
+}, true);
 
 // ======================================================= RECORDAR DÓNDE ESTABAS
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
@@ -145,7 +171,7 @@ function tick() {
   const contador = $('#contador');
   if (falta === 0) {
     contador.classList.add('listo');
-    $('#contador-nota').innerHTML = '¡Ya puedes ver a tu amigo secreto! 🎉';
+    $('#contador-nota').innerHTML = '¡Ya puedes ver a tu amigo secreto!';
     if (!yaAvisado) {
       yaAvisado = true;
       if (st.perfil && !(st.amigo && st.amigo.listo)) cargarAmigo();
@@ -166,7 +192,7 @@ async function cargarEstado() {
     $('#info-entrada').textContent = montoEntrada();
     if (st.estado.fecha_evento) {
       $('#info-fecha').hidden = false;
-      $('#info-fecha').innerHTML = `📍 ${esc(st.estado.fecha_evento)}`;
+      $('#info-fecha').innerHTML = esc(st.estado.fecha_evento);
     }
     tick();
   } catch (e) {
@@ -190,7 +216,7 @@ function htmlPasos(actual) {
   const pasos = ['Pago', 'Tu perfil', 'Sorteo'];
   return `<ol class="pasos" aria-label="Pasos">${pasos.map((p, i) => `
     <li class="${i < actual ? 'hecho' : i === actual ? 'actual' : ''}" ${i === actual ? 'aria-current="step"' : ''}>
-      <span>${i < actual ? '✓' : i + 1}</span>${p}
+      <span>${i < actual ? '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 12.5 9.5 18 20 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' : i + 1}</span>${p}
     </li>`).join('')}</ol>`;
 }
 
@@ -202,7 +228,7 @@ function renderLogin(codigoPrevio = '', pedirPin = false, mensaje = '') {
       <div class="ticket-cuerpo">
         <h2 class="marker">${pedirPin ? 'Ingresa tu PIN' : '¿Tienes tu código?'}</h2>
         ${pedirPin
-          ? `<p class="aviso aviso-amarillo">🔒 ${esc(mensaje || 'Ya se creó un perfil con este código. Si es tuyo, ingresa tu PIN.')}</p>`
+          ? `<p class="aviso aviso-amarillo">${esc(mensaje || 'Ya se creó un perfil con este código. Si es tuyo, ingresa tu PIN.')}</p>`
           : `<p>Con tu código pagas la entrada, armas tu perfil (<b>uno solo por código</b>)
              y el lunes descubres a quién le regalas.</p>`}
         <form id="form-codigo" class="form-codigo ${pedirPin ? 'con-pin' : ''}" autocomplete="off">
@@ -297,7 +323,7 @@ function renderNuevoPin() {
       <div class="ticket-lado" aria-hidden="true"><span>NUEVO PIN</span></div>
       <div class="ticket-cuerpo">
         <h2 class="marker">Crea tu nuevo PIN</h2>
-        <p>El organizador reinició tu PIN. Elige uno nuevo de <b>4 a 6 números</b> y no lo olvides 😉</p>
+        <p>El organizador reinició tu PIN. Elige uno nuevo de <b>4 a 6 números</b> y no lo olvides.</p>
         <form id="form-pin" class="form-codigo">
           <label class="sr-only" for="nuevo-pin">Nuevo PIN</label>
           <input id="nuevo-pin" class="input-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="PIN" autocomplete="new-password" required>
@@ -312,7 +338,7 @@ function renderNuevoPin() {
     const pin = $('#nuevo-pin').value;
     try {
       await api.crearPin(st.codigo, pin);
-      toast('PIN guardado 🔒', 'bien');
+      toast('PIN guardado', 'bien');
       await entrar(st.codigo, pin);
     } catch (err) {
       $('#error-pin').textContent = err.message;
@@ -337,9 +363,9 @@ async function renderPago() {
 
   const aviso = {
     sin: '',
-    pendiente: `<div class="aviso aviso-amarillo"><b>⏳ Comprobante enviado.</b> El organizador lo está revisando.
+    pendiente: `<div class="aviso aviso-amarillo"><b>Comprobante enviado.</b> El organizador lo está revisando.
       Esta página se actualiza sola apenas lo apruebe.</div>`,
-    rechazado: `<div class="aviso aviso-rojo"><b>✕ Tu comprobante fue rechazado.</b>
+    rechazado: `<div class="aviso aviso-rojo"><b>Tu comprobante fue rechazado.</b>
       ${d.nota ? `Motivo: “${esc(d.nota)}”.` : ''} Revisa y vuelve a subirlo.</div>`,
   }[d.estado] || '';
   const vista = comprobante || d.comprobante;
@@ -355,7 +381,7 @@ async function renderPago() {
       <div class="pago-grid">
         <figure class="qr-marco">
           <img src="${esc(qr)}" alt="QR para pagar la entrada" id="qr-img">
-          <figcaption id="qr-sin" hidden>El organizador todavía no subió el QR. Vuelve en un rato 🙏</figcaption>
+          <figcaption id="qr-sin" hidden>El organizador todavía no subió el QR. Vuelve en un rato.</figcaption>
           <a class="btn btn-chico btn-fantasma" href="${esc(qr)}" download="qr-foraneada.png" id="qr-descargar">Descargar QR</a>
         </figure>
         <div class="pago-pasos">
@@ -369,7 +395,7 @@ async function renderPago() {
             <label class="zona-archivo" for="input-comprobante">
               <span id="comp-preview">${vista
                 ? `<img src="${esc(vista)}" alt="Tu comprobante">`
-                : '<span class="zona-icono" aria-hidden="true">🧾</span>'}</span>
+                : `<span class="zona-icono">${ICO_RECIBO}</span>`}</span>
               <span class="zona-texto">${vista ? 'Cambiar comprobante' : 'Toca para subir tu comprobante'}</span>
             </label>
             <input type="file" id="input-comprobante" accept="image/*" hidden>
@@ -409,7 +435,7 @@ async function renderPago() {
     try {
       st.pago = await api.subirComprobante(st.codigo, comprobante);
       ssSet(claveComp, null);
-      toast('¡Comprobante enviado! 🙌', 'bien');
+      toast('¡Comprobante enviado!', 'bien');
       renderPanel();
     } catch (err) {
       $('#error-comp').textContent = err.message;
@@ -425,7 +451,7 @@ async function renderPago() {
         if (r.pago.estado !== 'pendiente') {
           st.pago = r.pago;
           if (r.pago.estado === 'aprobado') {
-            toast('¡Tu pago fue aprobado! Ahora arma tu perfil 🎄', 'bien');
+            toast('¡Tu pago fue aprobado! Ahora arma tu perfil', 'bien');
             cargarLista();
           }
           renderPanel();
@@ -445,9 +471,9 @@ function editorDeseos(cont, inicial, alCambiar) {
         ${deseos.length ? deseos.map((d, i) => `
           <li>
             <span class="deseo-num" aria-hidden="true">${i + 1}</span>
-            <span class="deseo-texto">${esc(d.texto)}${d.link ? ` <a href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">ver ↗</a>` : ''}</span>
-            <button type="button" class="deseo-quitar" data-i="${i}" aria-label="Quitar ${esc(d.texto)}">✕</button>
-          </li>`).join('') : '<li class="deseos-vacio">Todavía no agregaste nada. ¡Ayúdale a tu amigo secreto! 🙏</li>'}
+            <span class="deseo-texto">${esc(d.texto)}${d.link ? ` <a href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">ver link</a>` : ''}</span>
+            <button type="button" class="deseo-quitar" data-i="${i}" aria-label="Quitar ${esc(d.texto)}">&times;</button>
+          </li>`).join('') : '<li class="deseos-vacio">Todavía no agregaste nada. Ayúdale a tu amigo secreto.</li>'}
       </ul>
       ${deseos.length < 15 ? `
       <div class="deseo-nuevo">
@@ -480,10 +506,10 @@ function editorDeseos(cont, inicial, alCambiar) {
 }
 
 function htmlDeseosLectura(deseos) {
-  if (!deseos?.length) return '<p class="deseos-vacio">No puso nada en su lista. ¡Investiga! 🕵️</p>';
+  if (!deseos?.length) return '<p class="deseos-vacio">No puso nada en su lista. ¡Investiga!</p>';
   return `<ul class="deseos-lista lectura">${deseos.map((d, i) => `
     <li><span class="deseo-num" aria-hidden="true">${i + 1}</span>
-      <span class="deseo-texto">${esc(d.texto)}${d.link ? ` <a href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">ver ↗</a>` : ''}</span></li>`).join('')}
+      <span class="deseo-texto">${esc(d.texto)}${d.link ? ` <a href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">ver link</a>` : ''}</span></li>`).join('')}
   </ul>`;
 }
 
@@ -501,13 +527,13 @@ function renderFormulario() {
       <span class="cinta" aria-hidden="true"></span>
       <h2 class="marker">${nuevo ? 'Arma tu perfil' : 'Editar mi perfil'}</h2>
       <p class="sub">${nuevo
-        ? `✅ Pago aprobado · Código <code>${esc(formatoCodigo(st.codigo))}</code> · con este código solo se puede crear <b>un</b> perfil.`
-        : 'Lo que pongas aquí lo verá quien te regale. Sé específico 😉'}</p>
+        ? `Pago aprobado · Código <code>${esc(formatoCodigo(st.codigo))}</code> · con este código solo se puede crear <b>un</b> perfil.`
+        : 'Lo que pongas aquí lo verá quien te regale. Sé específico.'}</p>
       ${cerrado ? '<p class="error">El registro ya está cerrado. Habla con el organizador.</p>' : ''}
       <form id="form-perfil" ${cerrado ? 'inert' : ''}>
         <div class="foto-campo">
           <label class="foto-selector" for="input-foto">
-            <span id="foto-preview">${foto ? `<img src="${esc(foto)}" alt="">` : '<span class="foto-icono" aria-hidden="true">📷</span>'}</span>
+            <span id="foto-preview">${foto ? `<img src="${esc(foto)}" alt="">` : `<span class="foto-icono">${ICO_CAMARA}</span>`}</span>
             <span class="foto-texto">${foto ? 'Cambiar foto' : 'Sube una foto'}</span>
           </label>
           <input type="file" id="input-foto" accept="image/*" hidden>
@@ -521,13 +547,13 @@ function renderFormulario() {
             <input name="apodo" maxlength="40" value="${esc(p.apodo)}" placeholder="Opcional">
           </label>
           ${nuevo ? `
-          <label class="ancho campo-pin">🔒 Elige un PIN (4 a 6 números) *
+          <label class="ancho campo-pin">Elige un PIN (4 a 6 números) *
             <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required
                    autocomplete="new-password" placeholder="Ej: 4821" value="${esc(p.pin)}">
             <span class="ayuda">Lo vas a necesitar si entras desde otro celular. Así nadie más puede usar tu código.</span>
           </label>` : ''}
           <div class="ancho campo-deseos">
-            <span class="etiqueta-campo">🎁 Mi lista de deseos</span>
+            <span class="etiqueta-campo">Mi lista de deseos</span>
             <span class="ayuda">Lo que te gustaría recibir. Solo la verá quien te toque en el sorteo.</span>
             <div id="editor-deseos-form"></div>
           </div>
@@ -535,7 +561,7 @@ function renderFormulario() {
             <textarea name="me_gusta" maxlength="600" rows="2" placeholder="Ej: anime, café, plantas, el color verde...">${esc(p.me_gusta)}</textarea>
           </label>
           <label class="ancho">Por favor NO me regalen
-            <textarea name="no_regalar" maxlength="400" rows="2" placeholder="Ej: perfumes, ropa, otro termo 😅">${esc(p.no_regalar)}</textarea>
+            <textarea name="no_regalar" maxlength="400" rows="2" placeholder="Ej: perfumes, ropa, otro termo">${esc(p.no_regalar)}</textarea>
           </label>
           <label>Talla (si te regalan ropa)
             <input name="talla" maxlength="60" value="${esc(p.talla)}" placeholder="S / M / L, zapatos 40...">
@@ -576,7 +602,7 @@ function renderFormulario() {
   });
   $('#quitar-foto')?.addEventListener('click', () => {
     foto = '';
-    $('#foto-preview').innerHTML = '<span class="foto-icono" aria-hidden="true">📷</span>';
+    $('#foto-preview').innerHTML = `<span class="foto-icono">${ICO_CAMARA}</span>`;
     $('#quitar-foto').remove();
     guardarBorrador();
   });
@@ -609,7 +635,7 @@ function renderFormulario() {
       st.editando = false;
       ssSet(SS_EDITANDO, null);
       ssSet(claveBorrador(), null);
-      toast(nuevo ? '¡Listo! Ya estás en el sorteo 🎄' : 'Perfil actualizado', 'bien');
+      toast(nuevo ? '¡Listo! Ya estás en el sorteo' : 'Perfil actualizado', 'bien');
       renderPanel();
       cargarAmigo();
       cargarLista();
@@ -667,7 +693,7 @@ function renderMiZona() {
     guardarTimer = setTimeout(async () => {
       try {
         st.perfil.deseos = await api.guardarDeseos(st.codigo, deseos, st.pin);
-        estado.textContent = '✓ Guardado';
+        estado.textContent = 'Guardado';
       } catch (e) {
         estado.textContent = '';
         manejarError(e);
@@ -682,7 +708,7 @@ function htmlCaja(estado) {
   return `
     <div class="caja ${estado}" aria-hidden="true">
       <div class="caja-tapa"><i></i></div>
-      <div class="caja-cuerpo"><i></i>${estado === 'cerrada' ? '<span class="candado">🔒</span>' : ''}</div>
+      <div class="caja-cuerpo"><i></i>${estado === 'cerrada' ? `<span class="candado">${ICO_CANDADO}</span>` : ''}</div>
       <div class="caja-sombra"></div>
     </div>`;
 }
@@ -697,7 +723,7 @@ function htmlRegalo() {
       <h2 class="marker">Tu amigo secreto</h2>
       <p>Está bien envuelto hasta el <b>${st.estado ? esc(fechaBonita(st.estado.revelar_en)) : 'lunes'}</b>.</p>
       <p class="mini-contador pixel">--</p>
-      <p class="nota">Ni el organizador sabe quién le toca a quién 🤫</p>`;
+      <p class="nota">Ni el organizador sabe quién le toca a quién.</p>`;
   }
   if (!a.amigo) {
     return `${htmlCaja('cerrada')}<h2 class="marker">Uy...</h2><p>${esc(a.mensaje || 'No tienes amigo asignado.')}</p>`;
@@ -706,7 +732,7 @@ function htmlRegalo() {
     return `
       ${htmlCaja('lista')}
       <h2 class="marker">¡Llegó la hora!</h2>
-      <p>Tu regalo ya se puede abrir. Asegúrate de que nadie esté mirando tu pantalla 👀</p>
+      <p>Tu regalo ya se puede abrir. Asegúrate de que nadie esté mirando tu pantalla.</p>
       <button class="btn btn-rojo btn-grande" id="btn-abrir">Abrir mi regalo</button>`;
   }
   return htmlAmigo(a.amigo);
@@ -728,7 +754,7 @@ function htmlAmigo(p) {
         ${p.no_regalar ? `<div><dt>No le regales</dt><dd>${esc(p.no_regalar)}</dd></div>` : ''}
         ${p.talla ? `<div><dt>Talla</dt><dd>${esc(p.talla)}</dd></div>` : ''}
       </dl>
-      <p class="nota">Busca el mejor regalo para sorprenderle 🎁<br>Shhh... es secreto. No le cuentes a nadie 🤐</p>
+      <p class="nota">Busca el mejor regalo para sorprenderle.<br>Shhh... es secreto. No le cuentes a nadie.</p>
     </div>`;
 }
 
@@ -796,6 +822,8 @@ async function iniciar() {
   await cargarEstado();
   setInterval(tick, 1000);
   setInterval(cargarEstado, 5 * 60 * 1000);
+  // la lista de los que ya están se actualiza sola (si ya estás confirmado)
+  setInterval(() => { if (st.pago?.estado === 'aprobado' && !document.hidden) cargarLista(); }, 60 * 1000);
   // ?codigo=ABCD2345 en el enlace entra directo (útil para mandarlo por WhatsApp)
   const delLink = params.get('codigo');
   const guardado = delLink || lsGet(LS_CODIGO);

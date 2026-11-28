@@ -79,7 +79,7 @@ function limpiarDeseos(d) {
 // Igual que privado.verificar: devuelve null si todo bien, o la respuesta de error
 function verificar(s, codigo, pin) {
   const c = s.codigos.find((k) => k.codigo === norm(codigo));
-  if (!c) return err('Ese código no existe. Revísalo bien 👀');
+  if (!c) return err('Ese código no existe. Revísalo bien.');
   const p = s.participantes.find((x) => x.codigo === c.codigo);
   if (p && p.pin) {
     if (!pin) return err('Ya se creó un perfil con este código. Si es tuyo, ingresa tu PIN.', { pin_requerido: true });
@@ -92,15 +92,12 @@ function sortear(s) {
   if (s.sorteo.length) return s.sorteo.length;
   const ids = s.participantes.map((p) => p.id);
   if (ids.length < 3) throw new Error(`Se necesitan al menos 3 participantes para sortear (hay ${ids.length})`);
-  let mezcla;
-  do {
-    mezcla = [...ids];
-    for (let i = mezcla.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [mezcla[i], mezcla[j]] = [mezcla[j], mezcla[i]];
-    }
-  } while (mezcla.some((id, i) => id === ids[i]));
-  s.sorteo = ids.map((id, i) => ({ da: id, recibe: mezcla[i] }));
+  // ronda al azar: se mezcla a todos y cada uno le regala al siguiente
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  s.sorteo = ids.map((id, i) => ({ da: id, recibe: ids[(i + 1) % ids.length] }));
   s.ajustes.registro_abierto = false;
   s.ajustes.ronda += 1;
   return ids.length;
@@ -148,7 +145,7 @@ const fns = {
     const e = verificar(s, p_codigo, '');
     if (e) return e;
     const c = s.codigos.find((x) => x.codigo === norm(p_codigo));
-    if (c.pago_estado === 'aprobado') return err('Tu pago ya fue aprobado 🎉');
+    if (c.pago_estado === 'aprobado') return err('Tu pago ya fue aprobado.');
     if (!/^data:image\//.test(p_imagen || '')) return err('El comprobante debe ser una imagen (foto o captura) y no muy pesada');
     Object.assign(c, { comprobante: p_imagen, comprobante_en: ahoraIso(), pago_estado: 'pendiente', pago_nota: '' });
     return { ok: true, ...pago(c) };
@@ -164,7 +161,7 @@ const fns = {
     let p = s.participantes.find((x) => x.codigo === c.codigo);
     if (!p) {
       if (c.pago_estado !== 'aprobado') return err('Primero el organizador tiene que aprobar tu pago');
-      if (!s.ajustes.registro_abierto || s.sorteo.length) return err('El registro ya está cerrado 😢 Habla con el organizador');
+      if (!s.ajustes.registro_abierto || s.sorteo.length) return err('El registro ya está cerrado. Habla con el organizador.');
       if (!/^\d{4,6}$/.test(p_datos.pin || '')) return err('Elige un PIN de 4 a 6 números');
       p = { id: 'p-' + Date.now(), codigo: c.codigo, ...d, deseos, pin: p_datos.pin };
       s.participantes.push(p);

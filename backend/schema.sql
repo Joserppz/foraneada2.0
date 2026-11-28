@@ -3,7 +3,7 @@
 --  Pega TODO este archivo en Supabase → SQL Editor → Run.
 --  Se puede volver a correr sin perder datos.
 --
---  👉 Después, en una consulta NUEVA (no la guardes en el repo), crea tu
+--  Después, en una consulta NUEVA (no la guardes en el repo), crea tu
 --     cuenta de admin con:
 --        select privado.configurar_admin('TU_USUARIO', 'TU_CONTRASEÑA');
 -- =====================================================================
@@ -107,7 +107,7 @@ begin
   set admin_usuario = btrim(p_usuario), admin_hash = extensions.crypt(p_clave, extensions.gen_salt('bf', 10))
   where id = 1;
   delete from privado.sesiones_admin;
-  return 'Cuenta de admin lista ✅';
+  return 'Cuenta de admin lista';
 end $$;
 
 create or replace function privado.norm(p text) returns text
@@ -174,13 +174,13 @@ language plpgsql as $$
 declare v_ip text := 'ip:' || privado.ip(); c privado.codigos; p privado.participantes;
 begin
   if privado.bloqueado(v_ip, 30, 10) then
-    return 'Demasiados intentos fallidos desde esta red. Espera 10 minutos ⏳';
+    return 'Demasiados intentos fallidos desde esta red. Espera 10 minutos.';
   end if;
   select * into c from privado.codigos where codigo = privado.norm(p_codigo);
   if not found then
     perform privado.fallo(v_ip);
     perform pg_sleep(0.5);
-    return 'Ese código no existe. Revísalo bien 👀';
+    return 'Ese código no existe. Revísalo bien.';
   end if;
   p := privado.participante(p_codigo);
   if p.id is not null and p.pin_hash <> '' then
@@ -188,7 +188,7 @@ begin
       return 'PIN_REQUERIDO';
     end if;
     if privado.bloqueado('pin:' || c.codigo, 6, 15) then
-      return 'Demasiados PIN incorrectos con este código. Espera 15 minutos ⏳';
+      return 'Demasiados PIN incorrectos con este código. Espera 15 minutos.';
     end if;
     if extensions.crypt(p_pin, p.pin_hash) <> p.pin_hash then
       perform privado.fallo('pin:' || c.codigo);
@@ -236,31 +236,25 @@ begin
   end if;
 end $$;
 
--- Sorteo totalmente al azar: a cada persona le toca otra distinta, sin repetir
--- y sin que nadie se saque a sí mismo. No depende del orden en que se registraron.
+-- Sorteo en RONDA AL AZAR: primero se mezcla a todos en un orden totalmente
+-- aleatorio (no importa el orden en que se registraron) y luego cada uno le
+-- regala al siguiente de esa ronda; el último le regala al primero.
+-- Así nadie se saca a sí mismo y nunca quedan dos regalándose entre ellos.
 create or replace function privado.hacer_sorteo() returns int
 language plpgsql as $$
-declare ids uuid[]; mezcla uuid[]; n int; valido boolean;
+declare orden uuid[]; n int;
 begin
   lock table privado.sorteo in exclusive mode;
   if exists (select 1 from privado.sorteo) then
     return (select count(*) from privado.sorteo);
   end if;
-  select array_agg(id) into ids from privado.participantes;
-  n := coalesce(array_length(ids, 1), 0);
+  select array_agg(id order by extensions.gen_random_bytes(16)) into orden from privado.participantes;
+  n := coalesce(array_length(orden, 1), 0);
   if n < 3 then
     raise exception 'Se necesitan al menos 3 participantes para sortear (hay %)', n;
   end if;
-  loop
-    select array_agg(x order by extensions.gen_random_bytes(16)) into mezcla from unnest(ids) as x;
-    valido := true;
-    for i in 1..n loop
-      if mezcla[i] = ids[i] then valido := false; exit; end if;
-    end loop;
-    exit when valido;  -- se repite hasta que nadie se saque a sí mismo
-  end loop;
   insert into privado.sorteo (da, recibe)
-  select ids[i], mezcla[i] from generate_series(1, n) as i;
+  select orden[i], orden[(i % n) + 1] from generate_series(1, n) as i;
   update privado.ajustes set registro_abierto = false, ronda = ronda + 1 where id = 1;
   return n;
 end $$;
@@ -366,7 +360,7 @@ begin
   if v_err is not null then return privado.err_acceso(v_err); end if;
   select * into c from privado.codigos where codigo = privado.norm(p_codigo);
   if c.pago_estado = 'aprobado' then
-    return privado.err('Tu pago ya fue aprobado 🎉');
+    return privado.err('Tu pago ya fue aprobado.');
   end if;
   if coalesce(p_imagen, '') = '' or not privado.imagen_valida(p_imagen, 1500000) then
     return privado.err('El comprobante debe ser una imagen (foto o captura) y no muy pesada');
@@ -422,7 +416,7 @@ begin
       return privado.err('Primero el organizador tiene que aprobar tu pago');
     end if;
     if not a.registro_abierto or exists (select 1 from privado.sorteo) then
-      return privado.err('El registro ya está cerrado 😢 Habla con el organizador');
+      return privado.err('El registro ya está cerrado. Habla con el organizador.');
     end if;
     if not privado.pin_valido(v_nuevo_pin) then
       return privado.err('Elige un PIN de 4 a 6 números');
@@ -511,7 +505,7 @@ end $$;
 
 -- =====================================================================
 --  Panel de admin: se entra con usuario y contraseña y se recibe un token.
---  Ojo: el admin NO puede ver quién le toca a quién. Ni el organizador sabe 🤫
+--  Ojo: el admin NO puede ver quién le toca a quién. Ni el organizador sabe.
 -- =====================================================================
 
 create or replace function public.admin_login(p_usuario text, p_clave text) returns jsonb
@@ -519,7 +513,7 @@ language plpgsql security definer set search_path = privado, public as $$
 declare a privado.ajustes; v_ip text := 'admin:' || privado.ip(); v_token text;
 begin
   if privado.bloqueado(v_ip, 8, 15) then
-    return privado.err('Demasiados intentos. Espera 15 minutos ⏳');
+    return privado.err('Demasiados intentos. Espera 15 minutos.');
   end if;
   select * into a from privado.ajustes where id = 1;
   if a.admin_hash = '' then

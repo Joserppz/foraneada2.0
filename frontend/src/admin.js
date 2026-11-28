@@ -18,21 +18,21 @@ if (DEMO) $('#demo-aviso').hidden = false;
 
 const urlCodigo = (c) => `${location.origin}/?codigo=${encodeURIComponent(c)}`;
 const mensaje = (c) =>
-  `🎄 *La Foraneada 2.0 · Amigo Secreto* 🎁\n\n` +
+  `*La Foraneada 2.0 · Amigo Secreto*\n\n` +
   `${c.etiqueta ? `¡Hola ${c.etiqueta}! ` : ''}Tu código es: *${formatoCodigo(c.codigo)}*\n\n` +
   `Entra aquí:\n${urlCodigo(c.codigo)}\n\n` +
-  `1️⃣ Paga tu entrada (${datos?.ajustes?.monto_entrada || 'Bs 30'}) con el QR y sube tu comprobante\n` +
-  `2️⃣ Cuando lo apruebe, arma tu perfil, tu lista de deseos y elige un PIN\n` +
-  `${datos?.ajustes?.revelar_en ? `3️⃣ El ${fechaBonita(datos.ajustes.revelar_en)} descubres a quién le regalas 🤫` : ''}`;
+  `1. Paga tu entrada (${datos?.ajustes?.monto_entrada || 'Bs 30'}) con el QR y sube tu comprobante\n` +
+  `2. Cuando lo apruebe, arma tu perfil, tu lista de deseos y elige un PIN\n` +
+  `${datos?.ajustes?.revelar_en ? `3. El ${fechaBonita(datos.ajustes.revelar_en)} descubres a quién le regalas` : ''}`;
 
 const ESTADOS = {
-  sin: ['⏳ No pagó todavía', ''],
-  pendiente: ['🧾 Subió comprobante — revisar', 'revisar'],
-  rechazado: ['✕ Pago rechazado', 'rechazado'],
-  aprobado: ['✓ Pagó — falta su perfil', 'pagado'],
+  sin: ['No pagó todavía', ''],
+  pendiente: ['Subió comprobante: falta revisar', 'revisar'],
+  rechazado: ['Pago rechazado', 'rechazado'],
+  aprobado: ['Pagó · falta su perfil', 'pagado'],
 };
 function estadoCodigo(c) {
-  if (c.nombre) return [`✓ Registrado como <b>${esc(c.nombre)}</b>${c.foto ? ' 📷' : ''}`, 'usado'];
+  if (c.nombre) return [`Registrado como <b>${esc(c.nombre)}</b>${c.foto ? ' · con foto' : ''}`, 'usado'];
   const [txt, cls] = ESTADOS[c.pago_estado] || ESTADOS.sin;
   return [txt + (c.pago_estado === 'rechazado' && c.pago_nota ? ` <i>(${esc(c.pago_nota)})</i>` : ''), cls];
 }
@@ -40,7 +40,7 @@ function estadoCodigo(c) {
 async function copiar(texto) {
   try {
     await navigator.clipboard.writeText(texto);
-    toast('Copiado 📋', 'bien');
+    toast('Copiado', 'bien');
   } catch {
     prompt('Copia esto:', texto);
   }
@@ -75,8 +75,8 @@ async function verComprobante(codigo) {
             : '<p class="a-desc">No subió comprobante.</p>'}
       ${c.nombre ? '' : `
       <div class="fila comp-acciones">
-        ${c.pago_estado !== 'aprobado' ? '<button class="btn btn-verde" id="m-aprobar">✓ Aprobar pago</button>' : ''}
-        ${c.pago_estado !== 'rechazado' ? '<button class="btn btn-fantasma" id="m-rechazar">✕ Rechazar</button>' : ''}
+        ${c.pago_estado !== 'aprobado' ? '<button class="btn btn-verde" id="m-aprobar">Aprobar pago</button>' : ''}
+        ${c.pago_estado !== 'rechazado' ? '<button class="btn btn-fantasma" id="m-rechazar">Rechazar</button>' : ''}
       </div>`}`;
     $('#m-aprobar')?.addEventListener('click', () => revisar(codigo, true));
     $('#m-rechazar')?.addEventListener('click', () => revisar(codigo, false));
@@ -93,7 +93,7 @@ async function revisar(codigo, aprobar) {
   }
   try {
     await api.admin.revisarPago(clave, codigo, aprobar, nota);
-    toast(aprobar ? 'Pago aprobado ✓' : 'Pago rechazado', aprobar ? 'bien' : '');
+    toast(aprobar ? 'Pago aprobado' : 'Pago rechazado', aprobar ? 'bien' : '');
     if ($('#modal').open) $('#modal').close();
     cargar();
   } catch (e) { toast(e.message, 'mal'); }
@@ -107,10 +107,10 @@ function filaCodigo(c, modo = 'normal') {
     : `
       <a class="btn btn-chico btn-wsp" href="https://wa.me/?text=${encodeURIComponent(mensaje(c))}" target="_blank" rel="noopener">WhatsApp</a>
       <button class="btn btn-chico btn-fantasma" data-copiar="${esc(c.codigo)}">Copiar</button>
-      ${c.tiene_comprobante ? `<button class="btn btn-chico btn-fantasma" data-ver="${esc(c.codigo)}" title="Ver comprobante">🧾</button>` : ''}
-      ${c.pago_estado !== 'aprobado' ? `<button class="btn btn-chico btn-fantasma" data-pagado="${esc(c.codigo)}" title="Marcar como pagado (efectivo)">💵 Pagó</button>` : ''}
-      ${c.nombre ? `<button class="btn btn-chico btn-fantasma" data-pin="${esc(c.codigo)}" title="Si olvidó su PIN">🔑 PIN</button>` : ''}
-      <button class="btn btn-chico btn-borrar" data-borrar="${esc(c.codigo)}" aria-label="Borrar ${esc(c.codigo)}" title="Borrar">✕</button>`;
+      ${c.tiene_comprobante ? `<button class="btn btn-chico btn-fantasma" data-ver="${esc(c.codigo)}" title="Ver comprobante">Comprobante</button>` : ''}
+      ${c.pago_estado !== 'aprobado' ? `<button class="btn btn-chico btn-fantasma" data-pagado="${esc(c.codigo)}" title="Marcar como pagado (efectivo)">Pagó en efectivo</button>` : ''}
+      ${c.nombre ? `<button class="btn btn-chico btn-fantasma" data-pin="${esc(c.codigo)}" title="Si olvidó su PIN">Reiniciar PIN</button>` : ''}
+      <button class="btn btn-chico btn-borrar" data-borrar="${esc(c.codigo)}" aria-label="Borrar ${esc(c.codigo)}" title="Borrar">&times;</button>`;
   return `
     <div class="fila-codigo ${cls}">
       <div class="fc-info">
@@ -150,14 +150,14 @@ function render() {
     <div class="stat ${porRevisar.length ? 'amarillo' : ''}"><b>${porRevisar.length}</b><span>pagos por revisar</span></div>
     <div class="stat verde"><b>${pagados}</b><span>pagaron</span></div>
     <div class="stat verde"><b>${reg}</b><span>registrados</span></div>
-    <div class="stat ${datos.sorteo_hecho ? 'verde' : 'rojo'}"><b>${datos.sorteo_hecho ? '✓' : '—'}</b><span>${datos.sorteo_hecho ? 'sorteo hecho' : 'sin sortear'}</span></div>`;
+    <div class="stat ${datos.sorteo_hecho ? 'verde' : 'rojo'}"><b>${datos.sorteo_hecho ? 'Sí' : 'No'}</b><span>${datos.sorteo_hecho ? 'sorteo hecho' : 'sin sortear'}</span></div>`;
 
   $('#seccion-revisar').hidden = !porRevisar.length;
   $('#lista-revisar').innerHTML = porRevisar.map((c) => filaCodigo(c, 'revisar')).join('');
 
   $('#lista-codigos').innerHTML = cods.length
     ? cods.map((c) => filaCodigo(c)).join('')
-    : '<p class="a-desc">Todavía no creaste códigos. Empieza arriba 👆</p>';
+    : '<p class="a-desc">Todavía no creaste códigos. Empieza arriba.</p>';
 
   $$('[data-ver]').forEach((b) => b.addEventListener('click', () => verComprobante(b.dataset.ver)));
   $$('[data-pagado]').forEach((b) => b.addEventListener('click', () => {
@@ -194,17 +194,17 @@ function render() {
 
   $('#sorteo-info').innerHTML = `
     <p class="sorteo-estado">${datos.sorteo_hecho
-      ? `✅ Sorteo hecho. ${revelado ? 'Ya se reveló.' : `Se revela el <b>${esc(fechaBonita(a.revelar_en))}</b>.`}`
-      : `⏳ Aún no se sorteó. Se hará solo el <b>${esc(fechaBonita(a.revelar_en))}</b>.`}</p>
+      ? `Sorteo hecho. ${revelado ? 'Ya se reveló.' : `Se revela el <b>${esc(fechaBonita(a.revelar_en))}</b>.`}`
+      : `Aún no se sorteó. Se hará solo el <b>${esc(fechaBonita(a.revelar_en))}</b>.`}</p>
     <div class="fila">
       ${!datos.sorteo_hecho ? `<button class="btn btn-rojo" id="btn-sortear" ${reg < 3 ? 'disabled title="Se necesitan 3 o más"' : ''}>Sortear ahora (${reg})</button>` : ''}
-      ${datos.sorteo_hecho ? '<button class="btn btn-fantasma" id="btn-reiniciar">↺ Reiniciar sorteo</button>' : ''}
+      ${datos.sorteo_hecho ? '<button class="btn btn-fantasma" id="btn-reiniciar">Reiniciar sorteo</button>' : ''}
     </div>`;
   $('#btn-sortear')?.addEventListener('click', async () => {
     if (!confirm(`Se sortearán ${reg} personas y se cerrará el registro. Los ${cods.length - reg} sin perfil quedarán fuera. ¿Seguir?`)) return;
     try {
       const n = await api.admin.sortear(clave);
-      toast(`Sorteo hecho entre ${n} personas 🎉`, 'bien');
+      toast(`Sorteo hecho entre ${n} personas`, 'bien');
       cargar();
     } catch (e) { toast(e.message, 'mal'); }
   });
@@ -215,7 +215,7 @@ function render() {
     if (!confirm(msg)) return;
     try {
       await api.admin.reiniciarSorteo(clave);
-      toast('Sorteo reiniciado ↺', 'bien');
+      toast('Sorteo reiniciado', 'bien');
       cargar();
     } catch (e) { toast(e.message, 'mal'); }
   });
@@ -257,7 +257,7 @@ $('#form-codigos').addEventListener('submit', (e) => {
 $('#btn-uno').addEventListener('click', () => crear(['']));
 
 $('#btn-copiar-todos').addEventListener('click', () => {
-  const txt = datos.codigos.map((c) => `${c.etiqueta || 'Sin nombre'}: ${formatoCodigo(c.codigo)} → ${urlCodigo(c.codigo)}`).join('\n');
+  const txt = datos.codigos.map((c) => `${c.etiqueta || 'Sin nombre'}: ${formatoCodigo(c.codigo)} - ${urlCodigo(c.codigo)}`).join('\n');
   copiar(txt);
 });
 
@@ -269,7 +269,7 @@ $('#input-qr').addEventListener('change', async (e) => {
     qrNuevo = await comprimirFoto(file, 900, 0.92, 'image/png');
     if (qrNuevo.length > 1400000) qrNuevo = await comprimirFoto(file, 900, 0.9);
     pintarQr(qrNuevo);
-    toast('QR listo. Toca "Guardar ajustes" 👇');
+    toast('QR listo. Toca "Guardar ajustes"');
   } catch (err) { toast(err.message, 'mal'); }
 });
 $('#btn-quitar-qr').addEventListener('click', () => { ajustesSucio = true; qrNuevo = ''; pintarQr(''); });

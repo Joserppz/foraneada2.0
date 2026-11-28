@@ -6,7 +6,7 @@
   <title>Admin · La Foraneada 2.0</title>
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#0b1a14">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='5' y='13' width='22' height='16' rx='2' fill='%23d42a33'/><rect x='3' y='9' width='26' height='6' rx='2' fill='%23e8434c'/><rect x='14' y='9' width='4' height='20' fill='%2346f08a'/><path d='M16 9c-3-6-10-6-8-1 1 2 5 2 8 1zM16 9c3-6 10-6 8-1-1 2-5 2-8 1z' fill='%2346f08a'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&family=Permanent+Marker&family=Rubik+Dirt&family=Rubik+Glitch&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
@@ -18,7 +18,7 @@
 
   <main class="admin-app">
     <header class="admin-header">
-      <a href="/" class="volver">← Ir a la página</a>
+      <a href="/" class="volver">&lsaquo; Ir a la página</a>
       <p class="pixel neon-amarillo">Panel del organizador</p>
       <h1 class="titulo-grunge">La Foraneada <span>2.0</span></h1>
     </header>
@@ -115,7 +115,7 @@
             <p>A la hora de revelar, la primera persona que abre la página dispara el sorteo automáticamente:
               se mezcla a todos y cada uno le regala al siguiente, formando un solo círculo
               (nadie se saca a sí mismo y no hay parejas que se regalen entre ellas).</p>
-            <p>Es totalmente al azar: no importa el orden en que se registraron. A cada uno le toca otra persona distinta, nadie se repite y nadie se saca a sí mismo.</p>
+            <p>Es una <b>ronda al azar</b>: primero se mezcla a todos en un orden totalmente aleatorio (no importa el orden en que se registraron) y cada uno le regala al siguiente de esa ronda. Nadie se saca a sí mismo y nunca quedan dos regalándose entre ellos.</p>
             <p>Si sorteas antes, el resultado igual queda oculto hasta la hora. <b>Ni tú desde este panel puedes ver quién le toca a quién.</b></p>
             <p>Puedes <b>reiniciar el sorteo cuando quieras</b> (por si algo sale mal). Si la hora de revelar ya pasó, se vuelve a sortear apenas alguien abra la página, y todos ven su nuevo amigo.</p>
             <p>Al sortear se cierra el registro automáticamente.</p>
@@ -137,7 +137,7 @@
 
   <dialog id="modal" class="modal modal-comprobante">
     <div id="modal-contenido"></div>
-    <form method="dialog"><button class="modal-cerrar" aria-label="Cerrar">✕</button></form>
+    <form method="dialog"><button class="modal-cerrar" aria-label="Cerrar">&times;</button></form>
   </dialog>
 
   <script type="module" src="/src/admin.js"></script>
