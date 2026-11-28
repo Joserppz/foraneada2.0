@@ -80,6 +80,16 @@ create table if not exists privado.sesiones_admin (
   expira     timestamptz not null
 );
 
+-- Seguridad extra (RLS): aunque las tablas ya son privadas, se activa RLS sin
+-- políticas, así nadie con las llaves públicas puede leerlas ni escribirlas.
+-- Las funciones de abajo sí funcionan porque corren como dueño de las tablas.
+alter table privado.ajustes        enable row level security;
+alter table privado.codigos        enable row level security;
+alter table privado.participantes  enable row level security;
+alter table privado.sorteo         enable row level security;
+alter table privado.intentos       enable row level security;
+alter table privado.sesiones_admin enable row level security;
+
 alter table privado.ajustes alter column admin_hash set default '';
 insert into privado.ajustes (id) values (1) on conflict (id) do nothing;
 
