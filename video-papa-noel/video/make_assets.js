@@ -154,7 +154,7 @@ function furBand(ctx, x0, x1, yc, h) {
   await page.setContent(html);
   for (const id of ['hat', 'mus', 'fur']) {
     const data = await page.evaluate((id) => document.getElementById(id).toDataURL('image/png'), id);
-    fs.writeFileSync(path.join(__dirname, id + '.png'), Buffer.from(data.split(',')[1], 'base64'));
+    fs.writeFileSync(path.join(__dirname, '..', 'assets', id + '.png'), Buffer.from(data.split(',')[1], 'base64'));
   }
   await browser.close();
   console.log('ok');
