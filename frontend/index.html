@@ -66,7 +66,7 @@
 
     <div id="demo-aviso" class="demo-aviso" hidden>
       <b>Modo demo</b> — todavía no está conectada la base de datos, así que todo se guarda solo en tu navegador.
-      Prueba con el código <code>DEMO01</code>.
+      Prueba con el código <code>DEMO01</code> y aprueba tu pago en <a href="/admin.html">/admin</a> (clave <code>admin</code>).
     </div>
 
     <!-- Panel principal: cambia según si ya entraste / creaste perfil -->
@@ -81,22 +81,66 @@
       <div class="tendedero" id="lista-participantes"></div>
     </section>
 
-    <section class="seccion info">
+    <section class="seccion info" aria-label="Qué habrá en el evento">
       <div class="info-grid">
         <article class="info-card">
-          <span class="info-emoji" aria-hidden="true">🎁</span>
-          <h3>Amigo secreto</h3>
-          <p id="info-monto">Entra con el código que te pasaron, arma tu perfil y espera al lunes.</p>
+          <span class="cinta-mini" aria-hidden="true"></span>
+          <svg class="info-dibujo" viewBox="0 0 120 100" aria-hidden="true">
+            <g transform="rotate(-10 60 50)">
+              <path d="M14 30h92v12a8 8 0 0 0 0 16v12H14V58a8 8 0 0 0 0-16z" fill="#ffe45c" stroke="#1d1915" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+              <path d="M82 32v36" stroke="#1d1915" stroke-width="3" stroke-dasharray="4 5"/>
+              <text x="47" y="58" text-anchor="middle" font-family="Silkscreen, monospace" font-size="17" font-weight="700" fill="#d42a33">Bs</text>
+              <path d="M92 44l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z" fill="#d42a33" stroke="#1d1915" stroke-width="2.5" stroke-linejoin="round"/>
+            </g>
+          </svg>
+          <h3>Entrada</h3>
+          <p><b id="info-entrada">Bs 30</b> · se paga con QR al registrarte.</p>
         </article>
         <article class="info-card">
-          <span class="info-emoji" aria-hidden="true">☕</span>
+          <span class="cinta-mini" aria-hidden="true"></span>
+          <svg class="info-dibujo" viewBox="0 0 120 100" aria-hidden="true">
+            <path d="M28 46h64v44H28z" fill="#d42a33" stroke="#1d1915" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+            <path d="M22 34h76v14H22z" fill="#e8434c" stroke="#1d1915" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+            <path d="M54 34h12v56H54z" fill="#46f08a" stroke="#1d1915" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+            <path d="M60 33c-8-16-30-18-26-4 3 9 18 6 26 4z" fill="#46f08a" stroke="#1d1915" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+            <path d="M60 33c8-16 30-18 26-4-3 9-18 6-26 4z" fill="#46f08a" stroke="#1d1915" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+            <path d="M34 56v26M40 56v10" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+            <circle cx="104" cy="20" r="3" fill="#ffe45c"/><circle cx="14" cy="22" r="2.5" fill="#ffe45c"/>
+          </svg>
+          <h3>Amigo secreto</h3>
+          <p id="info-monto">Se revela el lunes a las 00:00. ¡No le cuentes a nadie!</p>
+        </article>
+        <article class="info-card">
+          <span class="cinta-mini" aria-hidden="true"></span>
+          <svg class="info-dibujo" viewBox="0 0 120 100" aria-hidden="true">
+            <path d="M44 22c-6-6 6-10 0-18M60 24c-6-6 6-10 0-18M76 22c-6-6 6-10 0-18" fill="none" stroke="#fbf3e2" stroke-width="4" stroke-linecap="round" opacity=".9"/>
+            <path d="M86 46h6a12 12 0 0 1 0 24h-8" fill="none" stroke="#1d1915" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-width="7"/>
+            <path d="M86 46h6a12 12 0 0 1 0 24h-8" fill="none" stroke="#d42a33" stroke-width="3"/>
+            <path d="M30 34h58l-6 56H36z" fill="#d42a33" stroke="#1d1915" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+            <ellipse cx="59" cy="34" rx="29" ry="7" fill="#6b3a1f" stroke="#1d1915" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+            <rect x="46" y="27" width="10" height="9" rx="3" fill="#fff" stroke="#1d1915" stroke-width="2.5"/>
+            <rect x="60" y="29" width="9" height="8" rx="3" fill="#fff" stroke="#1d1915" stroke-width="2.5"/>
+            <path d="M59 56v18M51 60l16 10M67 60l-16 10" stroke="#fbf3e2" stroke-width="3.5" stroke-linecap="round"/>
+          </svg>
           <h3>Chocolatada</h3>
           <p>Chocolate calientito para compartir entre todos.</p>
         </article>
         <article class="info-card">
-          <span class="info-emoji" aria-hidden="true">🎲</span>
+          <span class="cinta-mini" aria-hidden="true"></span>
+          <svg class="info-dibujo" viewBox="0 0 120 100" aria-hidden="true">
+            <g transform="rotate(-14 40 58)">
+              <rect x="16" y="34" width="46" height="46" rx="9" fill="#fbf3e2" stroke="#1d1915" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+              <circle cx="29" cy="47" r="4.5" fill="#d42a33"/><circle cx="49" cy="67" r="4.5" fill="#d42a33"/><circle cx="39" cy="57" r="4.5" fill="#d42a33"/>
+            </g>
+            <g transform="rotate(12 82 52)">
+              <rect x="60" y="28" width="44" height="44" rx="9" fill="#46f08a" stroke="#1d1915" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+              <circle cx="72" cy="40" r="4.2" fill="#1d1915"/><circle cx="92" cy="40" r="4.2" fill="#1d1915"/>
+              <circle cx="72" cy="60" r="4.2" fill="#1d1915"/><circle cx="92" cy="60" r="4.2" fill="#1d1915"/>
+            </g>
+            <path d="M96 10l2.5 5.5 6 .8-4.4 4 1 6-5.1-2.9-5.1 2.9 1-6-4.4-4 6-.8z" fill="#ffe45c" stroke="#1d1915" stroke-width="2.5" stroke-linejoin="round"/>
+          </svg>
           <h3>Juegos</h3>
-          <p>Juegos y dinámicas para pasarla bien. Ven con ganas.</p>
+          <p>Dinámicas para pasarla bien. Ven con ganas.</p>
         </article>
       </div>
       <p class="info-fecha" id="info-fecha" hidden></p>

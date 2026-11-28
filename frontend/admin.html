@@ -41,6 +41,12 @@
     <div id="panel-admin" hidden>
       <section class="stats" id="stats"></section>
 
+      <section class="a-card revisar" id="seccion-revisar" hidden>
+        <h2 class="marker">Pagos por revisar</h2>
+        <p class="a-desc">Revisa que el depósito haya llegado a tu cuenta y aprueba. Recién ahí pueden crear su perfil.</p>
+        <div id="lista-revisar" class="lista-codigos"></div>
+      </section>
+
       <section class="a-card">
         <h2 class="marker">Crear códigos</h2>
         <p class="a-desc">Escribe un nombre por línea (es solo para que tú sepas de quién es cada código, nadie más lo ve).
@@ -69,6 +75,24 @@
           <form id="form-ajustes" class="form-ajustes">
             <label>Se revela el (hora Bolivia)
               <input type="datetime-local" name="revelar_en" required>
+            </label>
+            <label>Costo de la entrada
+              <input name="monto_entrada" maxlength="40" placeholder="Ej: Bs 30">
+            </label>
+            <div class="qr-campo">
+              <span class="qr-label">Tu QR de pago</span>
+              <div class="qr-fila">
+                <div class="qr-preview" id="qr-preview"></div>
+                <div class="qr-botones">
+                  <label class="btn btn-chico btn-verde" for="input-qr">Subir QR</label>
+                  <input type="file" id="input-qr" accept="image/*" hidden>
+                  <button type="button" class="btn btn-chico btn-fantasma" id="btn-quitar-qr" hidden>Quitar</button>
+                  <span class="a-desc">Se guarda al tocar <b>Guardar ajustes</b>.</span>
+                </div>
+              </div>
+            </div>
+            <label>Instrucciones de pago (opcional)
+              <textarea name="pago_instrucciones" maxlength="400" rows="2" placeholder="Ej: Banco Unión · a nombre de José R. · pon tu nombre en la glosa"></textarea>
             </label>
             <label>Monto sugerido del regalo
               <input name="monto_regalo" maxlength="60" placeholder="Ej: Bs 50">
@@ -109,6 +133,11 @@
       <p class="pie"><button class="link-suave" id="btn-salir">Cerrar sesión</button></p>
     </div>
   </main>
+
+  <dialog id="modal" class="modal modal-comprobante">
+    <div id="modal-contenido"></div>
+    <form method="dialog"><button class="modal-cerrar" aria-label="Cerrar">✕</button></form>
+  </dialog>
 
   <script type="module" src="/src/admin.js"></script>
 </body>

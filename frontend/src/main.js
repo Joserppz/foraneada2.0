@@ -8,16 +8,19 @@ const st = {
   estado: null,
   offset: 0,       // diferencia entre la hora del servidor y la del celular
   codigo: null,
+  pago: null,      // { estado: sin|pendiente|aprobado|rechazado, nota }
   perfil: null,
   amigo: null,     // respuesta de mi_amigo
   lista: [],
   editando: false,
 };
+let vigilaPago = null;
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* nada */ } };
 const ahora = () => Date.now() + st.offset;
 const revelado = () => st.estado && ahora() >= Date.parse(st.estado.revelar_en);
+const montoEntrada = () => st.estado?.monto_entrada || 'Bs 30';
 
 // ======================================================= INTRO
 const intro = $('#intro');
@@ -110,8 +113,9 @@ async function cargarEstado() {
     const latencia = (Date.now() - t0) / 2;
     st.offset = Date.parse(st.estado.ahora) - (Date.now() - latencia);
     yaAvisado = revelado() && !!st.amigo?.listo;
+    $('#info-entrada').textContent = montoEntrada();
     if (st.estado.monto_regalo) {
-      $('#info-monto').innerHTML = `Monto sugerido del regalo: <b>${esc(st.estado.monto_regalo)}</b> ¡No te pases ni te quedes corto!`;
+      $('#info-monto').innerHTML = `Regalo de <b>${esc(st.estado.monto_regalo)}</b> aprox. ¡Ni más ni menos!`;
     }
     if (st.estado.fecha_evento) {
       $('#info-fecha').hidden = false;
@@ -127,9 +131,19 @@ async function cargarEstado() {
 const panel = $('#panel');
 
 function renderPanel() {
+  clearInterval(vigilaPago);
   if (!st.codigo) return renderLogin();
+  if (!st.perfil && st.pago?.estado !== 'aprobado') return renderPago();
   if (!st.perfil || st.editando) return renderFormulario();
   return renderMiZona();
+}
+
+function htmlPasos(actual) {
+  const pasos = ['Pago', 'Tu perfil', 'Sorteo'];
+  return `<ol class="pasos" aria-label="Pasos">${pasos.map((p, i) => `
+    <li class="${i < actual ? 'hecho' : i === actual ? 'actual' : ''}" ${i === actual ? 'aria-current="step"' : ''}>
+      <span>${i < actual ? '✓' : i + 1}</span>${p}
+    </li>`).join('')}</ol>`;
 }
 
 function renderLogin() {
@@ -138,8 +152,8 @@ function renderLogin() {
       <div class="ticket-lado" aria-hidden="true"><span>ADMIT ONE</span></div>
       <div class="ticket-cuerpo">
         <h2 class="marker">¿Tienes tu código?</h2>
-        <p>El organizador te pasó un código de 6 letras. Con él armas tu perfil
-        (<b>uno solo por código</b>) y el lunes descubres a quién le regalas.</p>
+        <p>El organizador te pasó un código de 6 letras. Con él pagas tu entrada,
+        armas tu perfil (<b>uno solo por código</b>) y el lunes descubres a quién le regalas.</p>
         <form id="form-codigo" class="form-codigo" autocomplete="off">
           <label class="sr-only" for="input-codigo">Tu código</label>
           <input id="input-codigo" maxlength="9" inputmode="text" autocapitalize="characters"
@@ -174,36 +188,199 @@ async function entrar(codigo) {
     throw new Error(r.error);
   }
   st.codigo = r.codigo;
+  st.pago = r.pago;
   st.perfil = r.perfil;
   lsSet(LS_CODIGO, r.codigo);
   renderPanel();
-  if (st.perfil) {
-    cargarAmigo();
-    cargarLista();
-  } else if (st.estado && !st.estado.registro_abierto) {
-    toast('El registro está cerrado, pero si ya tenías perfil puedes entrar.');
-  }
+  if (st.pago?.estado === 'aprobado') cargarLista();
+  if (st.perfil) cargarAmigo();
 }
 
 function salir() {
-  st.codigo = st.perfil = st.amigo = null;
+  clearInterval(vigilaPago);
+  st.codigo = st.perfil = st.amigo = st.pago = null;
   st.lista = [];
   lsSet(LS_CODIGO, null);
   $('#seccion-participantes').hidden = true;
   renderPanel();
 }
 
+// ---------------------------------------------------------- pago
+async function renderPago() {
+  panel.innerHTML = `<div class="tarjeta papel cargando">Cargando...</div>`;
+  let d;
+  try {
+    d = await api.datosPago(st.codigo);
+  } catch (e) {
+    panel.innerHTML = `<div class="tarjeta papel"><p class="error">${esc(e.message)}</p></div>`;
+    return;
+  }
+  st.pago = { estado: d.estado, nota: d.nota };
+  const qr = d.qr || '/img/qr-pago.jpg';
+  let comprobante = '';
+
+  const aviso = {
+    sin: '',
+    pendiente: `<div class="aviso aviso-amarillo"><b>⏳ Comprobante enviado.</b> El organizador lo está revisando.
+      Esta página se actualiza sola apenas lo apruebe.</div>`,
+    rechazado: `<div class="aviso aviso-rojo"><b>✕ Tu comprobante fue rechazado.</b>
+      ${d.nota ? `Motivo: “${esc(d.nota)}”.` : ''} Revisa y vuelve a subirlo.</div>`,
+  }[d.estado] || '';
+
+  panel.innerHTML = `
+    ${htmlPasos(0)}
+    <div class="tarjeta papel pago">
+      <span class="cinta" aria-hidden="true"></span>
+      <h2 class="marker">Paga tu entrada</h2>
+      <p class="sub">La entrada al evento cuesta <b class="monto">${esc(d.monto || montoEntrada())}</b>.
+        Paga con el QR, sube tu comprobante y cuando el organizador lo apruebe armas tu perfil.</p>
+      ${aviso}
+      <div class="pago-grid">
+        <figure class="qr-marco">
+          <img src="${esc(qr)}" alt="QR para pagar la entrada" id="qr-img">
+          <figcaption id="qr-sin" hidden>El organizador todavía no subió el QR. Vuelve en un rato 🙏</figcaption>
+          <a class="btn btn-chico btn-fantasma" href="${esc(qr)}" download="qr-foraneada.png" id="qr-descargar">Descargar QR</a>
+        </figure>
+        <div class="pago-pasos">
+          <ol class="lista-numerada">
+            <li>Escanea el QR con tu app del banco y paga <b>${esc(d.monto || montoEntrada())}</b>.</li>
+            <li>Saca captura del comprobante.</li>
+            <li>Súbela aquí abajo y espera la aprobación.</li>
+          </ol>
+          ${d.instrucciones ? `<p class="instrucciones">${esc(d.instrucciones)}</p>` : ''}
+          <form id="form-comprobante">
+            <label class="zona-archivo" for="input-comprobante">
+              <span id="comp-preview">${d.comprobante
+                ? `<img src="${esc(d.comprobante)}" alt="Tu comprobante">`
+                : '<span class="zona-icono" aria-hidden="true">🧾</span>'}</span>
+              <span class="zona-texto">${d.comprobante ? 'Cambiar comprobante' : 'Toca para subir tu comprobante'}</span>
+            </label>
+            <input type="file" id="input-comprobante" accept="image/*" hidden>
+            <button class="btn btn-verde" type="submit" id="btn-enviar-comp" disabled>Enviar comprobante</button>
+            <p class="error" id="error-comp" role="alert"></p>
+          </form>
+        </div>
+      </div>
+      <div class="acciones"><button type="button" class="btn btn-fantasma btn-chico" id="btn-otro-codigo">Usar otro código</button></div>
+    </div>`;
+
+  $('#qr-img').addEventListener('error', () => {
+    $('#qr-img').hidden = true;
+    $('#qr-descargar').hidden = true;
+    $('#qr-sin').hidden = false;
+  });
+  $('#btn-otro-codigo').addEventListener('click', salir);
+  $('#input-comprobante').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      comprobante = await comprimirFoto(file, 1200, 0.8);
+      $('#comp-preview').innerHTML = `<img src="${comprobante}" alt="Tu comprobante">`;
+      $('.zona-texto').textContent = 'Cambiar comprobante';
+      $('#btn-enviar-comp').disabled = false;
+    } catch (err) {
+      toast(err.message, 'mal');
+    }
+  });
+  $('#form-comprobante').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!comprobante) return;
+    const btn = $('#btn-enviar-comp');
+    btn.disabled = true;
+    btn.textContent = 'Enviando...';
+    try {
+      st.pago = await api.subirComprobante(st.codigo, comprobante);
+      toast('¡Comprobante enviado! 🙌', 'bien');
+      renderPanel();
+    } catch (err) {
+      $('#error-comp').textContent = err.message;
+      btn.disabled = false;
+      btn.textContent = 'Enviar comprobante';
+    }
+  });
+
+  if (d.estado === 'pendiente') {
+    vigilaPago = setInterval(async () => {
+      try {
+        const r = await api.entrar(st.codigo);
+        if (r.ok && r.pago.estado !== 'pendiente') {
+          st.pago = r.pago;
+          if (r.pago.estado === 'aprobado') {
+            toast('¡Tu pago fue aprobado! Ahora arma tu perfil 🎄', 'bien');
+            cargarLista();
+          }
+          renderPanel();
+        }
+      } catch { /* reintenta en la próxima vuelta */ }
+    }, 15000);
+  }
+}
+
+// ---------------------------------------------------------- lista de deseos
+// Editor reutilizable: en el formulario guarda en memoria; en "mi zona" guarda al toque.
+function editorDeseos(cont, inicial, alCambiar) {
+  let deseos = (inicial || []).map((d) => ({ ...d }));
+  const pintar = () => {
+    cont.innerHTML = `
+      <ul class="deseos-lista">
+        ${deseos.length ? deseos.map((d, i) => `
+          <li>
+            <span class="deseo-num" aria-hidden="true">${i + 1}</span>
+            <span class="deseo-texto">${esc(d.texto)}${d.link ? ` <a href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">ver ↗</a>` : ''}</span>
+            <button type="button" class="deseo-quitar" data-i="${i}" aria-label="Quitar ${esc(d.texto)}">✕</button>
+          </li>`).join('') : '<li class="deseos-vacio">Todavía no agregaste nada. ¡Ayúdale a tu amigo secreto! 🙏</li>'}
+      </ul>
+      ${deseos.length < 15 ? `
+      <div class="deseo-nuevo">
+        <input class="deseo-input" maxlength="120" placeholder="Ej: Audífonos bluetooth" aria-label="Nuevo deseo">
+        <input class="deseo-link" maxlength="400" inputmode="url" placeholder="Link (opcional)" aria-label="Link del deseo (opcional)">
+        <button type="button" class="btn btn-chico btn-rojo deseo-agregar">+ Agregar</button>
+      </div>` : '<p class="nota">Llegaste al máximo de 15 deseos.</p>'}`;
+    $$('.deseo-quitar', cont).forEach((b) => b.addEventListener('click', () => {
+      deseos.splice(Number(b.dataset.i), 1);
+      pintar();
+      alCambiar(deseos);
+    }));
+    const agregar = () => {
+      const texto = $('.deseo-input', cont).value.trim();
+      let link = $('.deseo-link', cont).value.trim();
+      if (!texto) return $('.deseo-input', cont).focus();
+      if (link && !/^https?:\/\//i.test(link)) link = `https://${link}`;
+      deseos.push({ texto, link });
+      pintar();
+      $('.deseo-input', cont)?.focus();
+      alCambiar(deseos);
+    };
+    $('.deseo-agregar', cont)?.addEventListener('click', agregar);
+    $$('.deseo-input, .deseo-link', cont).forEach((i) => i.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); agregar(); }
+    }));
+  };
+  pintar();
+  return () => deseos;
+}
+
+function htmlDeseosLectura(deseos) {
+  if (!deseos?.length) return '<p class="deseos-vacio">No puso nada en su lista. ¡Investiga! 🕵️</p>';
+  return `<ul class="deseos-lista lectura">${deseos.map((d, i) => `
+    <li><span class="deseo-num" aria-hidden="true">${i + 1}</span>
+      <span class="deseo-texto">${esc(d.texto)}${d.link ? ` <a href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">ver ↗</a>` : ''}</span></li>`).join('')}
+  </ul>`;
+}
+
+// ---------------------------------------------------------- perfil
 function renderFormulario() {
   const p = st.perfil || {};
   const nuevo = !st.perfil;
   const cerrado = nuevo && st.estado && !st.estado.registro_abierto;
   let foto = p.foto || '';
   panel.innerHTML = `
+    ${nuevo ? htmlPasos(1) : ''}
     <div class="tarjeta papel form-perfil">
       <span class="cinta" aria-hidden="true"></span>
       <h2 class="marker">${nuevo ? 'Arma tu perfil' : 'Editar mi perfil'}</h2>
       <p class="sub">${nuevo
-        ? `Código <code>${esc(st.codigo)}</code> · con este código solo se puede crear <b>un</b> perfil.`
+        ? `✅ Pago aprobado · Código <code>${esc(st.codigo)}</code> · con este código solo se puede crear <b>un</b> perfil.`
         : 'Lo que pongas aquí lo verá quien te regale. Sé específico 😉'}</p>
       ${cerrado ? '<p class="error">El registro ya está cerrado. Habla con el organizador.</p>' : ''}
       <form id="form-perfil" ${cerrado ? 'inert' : ''}>
@@ -222,8 +399,13 @@ function renderFormulario() {
           <label>Apodo
             <input name="apodo" maxlength="40" value="${esc(p.apodo)}" placeholder="Opcional">
           </label>
-          <label class="ancho">Me gusta / me sirve
-            <textarea name="me_gusta" maxlength="600" rows="3" placeholder="Ej: chocolates, libros de terror, cosas de anime, plantas...">${esc(p.me_gusta)}</textarea>
+          <div class="ancho campo-deseos">
+            <span class="etiqueta-campo">🎁 Mi lista de deseos</span>
+            <span class="ayuda">Lo que te gustaría recibir. Esto es lo que verá quien te regale.</span>
+            <div id="editor-deseos-form"></div>
+          </div>
+          <label class="ancho">Otras cosas que me gustan
+            <textarea name="me_gusta" maxlength="600" rows="2" placeholder="Ej: anime, café, plantas, el color verde...">${esc(p.me_gusta)}</textarea>
           </label>
           <label class="ancho">Por favor NO me regalen
             <textarea name="no_regalar" maxlength="400" rows="2" placeholder="Ej: perfumes, ropa, otro termo 😅">${esc(p.no_regalar)}</textarea>
@@ -240,6 +422,8 @@ function renderFormulario() {
         <p class="error" id="error-perfil" role="alert"></p>
       </form>
     </div>`;
+
+  const leerDeseos = editorDeseos($('#editor-deseos-form'), p.deseos, () => {});
 
   $('#input-foto').addEventListener('change', async (e) => {
     const file = e.target.files[0];
@@ -265,6 +449,9 @@ function renderFormulario() {
     const fd = new FormData(e.target);
     const datos = Object.fromEntries(['nombre', 'apodo', 'me_gusta', 'no_regalar', 'talla'].map((k) => [k, (fd.get(k) || '').trim()]));
     datos.foto = foto;
+    // si dejó algo escrito en el campo de deseo sin tocar "Agregar", también cuenta
+    const pendiente = $('.deseo-input')?.value.trim();
+    datos.deseos = [...leerDeseos(), ...(pendiente ? [{ texto: pendiente, link: $('.deseo-link').value.trim() }] : [])];
     const btn = e.submitter;
     btn.disabled = true;
     try {
@@ -283,11 +470,21 @@ function renderFormulario() {
   });
 }
 
+// ---------------------------------------------------------- mi zona
 function renderMiZona() {
   const p = st.perfil;
   panel.innerHTML = `
     <div class="mi-zona">
       <div class="tarjeta regalo-tarjeta" id="zona-regalo">${htmlRegalo()}</div>
+      <section class="tarjeta papel mis-deseos">
+        <span class="cinta" aria-hidden="true"></span>
+        <div class="mis-deseos-titulo">
+          <h2 class="marker">Mi lista de deseos</h2>
+          <span class="guardado" id="estado-deseos" aria-live="polite"></span>
+        </div>
+        <p class="sub">Quien te toque verá esta lista. Puedes cambiarla cuando quieras.</p>
+        <div id="editor-deseos"></div>
+      </section>
       <aside class="etiqueta-regalo">
         <span class="etiqueta-hoyo" aria-hidden="true"></span>
         <p class="etiqueta-para">Tu tarjeta</p>
@@ -307,6 +504,24 @@ function renderMiZona() {
     </div>`;
   $('#btn-editar').addEventListener('click', () => { st.editando = true; renderPanel(); panel.scrollIntoView({ behavior: 'smooth' }); });
   $('#btn-salir').addEventListener('click', salir);
+
+  let guardarTimer;
+  editorDeseos($('#editor-deseos'), p.deseos, (deseos) => {
+    const estado = $('#estado-deseos');
+    estado.textContent = 'Guardando...';
+    clearTimeout(guardarTimer);
+    guardarTimer = setTimeout(async () => {
+      try {
+        st.perfil.deseos = await api.guardarDeseos(st.codigo, deseos);
+        estado.textContent = '✓ Guardado';
+        const yo = st.lista.find((x) => x.id === st.perfil.id);
+        if (yo) yo.deseos = st.perfil.deseos;
+      } catch (e) {
+        estado.textContent = '';
+        toast(e.message, 'mal');
+      }
+    }, 400);
+  });
   conectarRegalo();
   tick();
 }
@@ -350,8 +565,12 @@ function htmlAmigo(p) {
       ${avatar(p, 'enorme')}
       <h2 class="nombre-amigo">${esc(p.nombre)}</h2>
       ${p.apodo ? `<p class="apodo">"${esc(p.apodo)}"</p>` : ''}
+      <div class="deseos-amigo">
+        <h3 class="pixel">Su lista de deseos</h3>
+        ${htmlDeseosLectura(p.deseos)}
+      </div>
       <dl class="detalles-amigo">
-        <div><dt>Le gusta</dt><dd>${esc(p.me_gusta) || '<i>No puso nada. ¡Investiga! 🕵️</i>'}</dd></div>
+        ${p.me_gusta ? `<div><dt>También le gusta</dt><dd>${esc(p.me_gusta)}</dd></div>` : ''}
         ${p.no_regalar ? `<div><dt>No le regales</dt><dd>${esc(p.no_regalar)}</dd></div>` : ''}
         ${p.talla ? `<div><dt>Talla</dt><dd>${esc(p.talla)}</dd></div>` : ''}
       </dl>
@@ -404,12 +623,12 @@ function renderLista() {
   const sec = $('#seccion-participantes');
   sec.hidden = false;
   $('#total-participantes').textContent = st.lista.length;
-  $('#lista-participantes').innerHTML = st.lista.map((p, i) => `
+  $('#lista-participantes').innerHTML = st.lista.length ? st.lista.map((p, i) => `
     <button class="polaroid" data-i="${i}" style="--giro:${((i * 37) % 9) - 4}deg">
       <span class="pinza" aria-hidden="true"></span>
       ${avatar(p)}
       <span class="polaroid-nombre">${esc(p.apodo || p.nombre)}${p.id === st.perfil?.id ? ' <small>(tú)</small>' : ''}</span>
-    </button>`).join('');
+    </button>`).join('') : '<p class="seccion-desc">Todavía nadie armó su perfil. ¡Sé el primero!</p>';
   $$('.polaroid').forEach((b) => b.addEventListener('click', () => abrirModal(st.lista[b.dataset.i])));
 }
 
@@ -419,8 +638,10 @@ function abrirModal(p) {
       ${avatar(p, 'grande')}
       <h3>${esc(p.nombre)}</h3>
       ${p.apodo ? `<p class="apodo">"${esc(p.apodo)}"</p>` : ''}
+      <h4 class="modal-sub">Lista de deseos</h4>
+      ${htmlDeseosLectura(p.deseos)}
       <dl>
-        <dt>Le gusta</dt><dd>${esc(p.me_gusta) || '<i>Todavía no puso nada</i>'}</dd>
+        ${p.me_gusta ? `<dt>También le gusta</dt><dd>${esc(p.me_gusta)}</dd>` : ''}
         ${p.no_regalar ? `<dt>No le regales</dt><dd>${esc(p.no_regalar)}</dd>` : ''}
         ${p.talla ? `<dt>Talla</dt><dd>${esc(p.talla)}</dd>` : ''}
       </dl>

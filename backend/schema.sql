@@ -1,7 +1,8 @@
 -- =====================================================================
 --  LA FORANEADA 2.0 · Amigo Secreto
 --  Pega TODO este archivo en Supabase → SQL Editor → Run.
---  Se puede volver a correr sin perder datos (solo recrea las funciones).
+--  Se puede volver a correr sin perder datos (solo agrega columnas
+--  nuevas y recrea las funciones).
 --
 --  👉 ANTES de correrlo cambia la clave de admin (busca CAMBIA_ESTA_CLAVE).
 -- =====================================================================
@@ -23,6 +24,9 @@ create table if not exists privado.ajustes (
   fecha_evento     text        not null default '',
   admin_hash       text        not null
 );
+alter table privado.ajustes add column if not exists monto_entrada      text not null default 'Bs 30';
+alter table privado.ajustes add column if not exists pago_instrucciones text not null default '';
+alter table privado.ajustes add column if not exists qr_pago            text not null default '';  -- imagen del QR (data URL)
 
 create table if not exists privado.codigos (
   codigo    text primary key,
@@ -30,6 +34,13 @@ create table if not exists privado.codigos (
   creado_en timestamptz not null default now(),
   usado_en  timestamptz
 );
+-- Pago de la entrada: sin → pendiente (subió comprobante) → aprobado / rechazado
+alter table privado.codigos add column if not exists pago_estado text not null default 'sin'
+  check (pago_estado in ('sin', 'pendiente', 'aprobado', 'rechazado'));
+alter table privado.codigos add column if not exists pago_nota        text not null default '';
+alter table privado.codigos add column if not exists comprobante      text not null default '';
+alter table privado.codigos add column if not exists comprobante_en   timestamptz;
+alter table privado.codigos add column if not exists pago_revisado_en timestamptz;
 
 create table if not exists privado.participantes (
   id             uuid primary key default gen_random_uuid(),
@@ -43,6 +54,8 @@ create table if not exists privado.participantes (
   creado_en      timestamptz not null default now(),
   actualizado_en timestamptz not null default now()
 );
+-- Lista de deseos: [{ "texto": "...", "link": "https://..." }, ...]
+alter table privado.participantes add column if not exists deseos jsonb not null default '[]'::jsonb;
 
 create table if not exists privado.sorteo (
   da        uuid primary key references privado.participantes(id) on delete cascade,
@@ -68,13 +81,37 @@ create or replace function privado.perfil_json(p privado.participantes) returns 
 language sql stable as $$
   select jsonb_build_object(
     'id', p.id, 'nombre', p.nombre, 'apodo', p.apodo, 'foto', p.foto,
-    'me_gusta', p.me_gusta, 'no_regalar', p.no_regalar, 'talla', p.talla)
+    'me_gusta', p.me_gusta, 'no_regalar', p.no_regalar, 'talla', p.talla,
+    'deseos', p.deseos)
 $$;
 
 create or replace function privado.participante(p_codigo text) returns privado.participantes
 language sql stable as $$
   select * from privado.participantes where codigo = privado.norm(p_codigo)
 $$;
+
+create or replace function privado.imagen_valida(p text, max_chars int) returns boolean
+language sql immutable as $$
+  select p = '' or (p ~ '^data:image/(jpeg|png|webp);base64,' and char_length(p) <= max_chars)
+$$;
+
+-- Limpia la lista de deseos: máx. 15, texto obligatorio, link solo http(s)
+create or replace function privado.limpiar_deseos(p jsonb) returns jsonb
+language plpgsql immutable as $$
+declare item jsonb; t text; l text; salida jsonb := '[]'::jsonb;
+begin
+  if p is null or jsonb_typeof(p) <> 'array' then return salida; end if;
+  if jsonb_array_length(p) > 15 then raise exception 'Máximo 15 deseos en la lista'; end if;
+  for item in select * from jsonb_array_elements(p) loop
+    t := btrim(coalesce(item->>'texto', ''));
+    l := btrim(coalesce(item->>'link', ''));
+    continue when t = '';
+    if char_length(t) > 120 then raise exception 'Cada deseo puede tener máximo 120 letras'; end if;
+    if l <> '' and (l !~* '^https?://' or char_length(l) > 400) then l := ''; end if;
+    salida := salida || jsonb_build_object('texto', t, 'link', l);
+  end loop;
+  return salida;
+end $$;
 
 create or replace function privado.exigir_admin(p_clave text) returns void
 language plpgsql as $$
@@ -125,6 +162,12 @@ begin
   return c;
 end $$;
 
+create or replace function privado.pago_json(c privado.codigos) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('estado', c.pago_estado, 'nota', c.pago_nota,
+                            'tiene_comprobante', c.comprobante <> '')
+$$;
+
 -- =====================================================================
 --  API pública (lo que llama la página)
 -- =====================================================================
@@ -137,6 +180,7 @@ language sql stable security definer set search_path = privado, public as $$
     'revelar_en', a.revelar_en,
     'registro_abierto', a.registro_abierto,
     'monto_regalo', a.monto_regalo,
+    'monto_entrada', a.monto_entrada,
     'fecha_evento', a.fecha_evento,
     'ahora', now(),
     'total_participantes', (select count(*) from privado.participantes),
@@ -144,7 +188,7 @@ language sql stable security definer set search_path = privado, public as $$
   from privado.ajustes a where a.id = 1
 $$;
 
--- Entrar con el código. Devuelve el perfil si ya existe.
+-- Entrar con el código. Devuelve el estado del pago y el perfil si ya existe.
 create or replace function public.entrar(p_codigo text) returns jsonb
 language plpgsql security definer set search_path = privado, public as $$
 declare c privado.codigos; p privado.participantes;
@@ -158,10 +202,50 @@ begin
   return jsonb_build_object(
     'ok', true,
     'codigo', c.codigo,
+    'pago', privado.pago_json(c),
     'perfil', case when p.id is null then null else privado.perfil_json(p) end);
 end $$;
 
--- Crear o editar el perfil. Un código = un solo perfil.
+-- QR e instrucciones para pagar la entrada (+ el comprobante que ya subiste)
+create or replace function public.datos_pago(p_codigo text) returns jsonb
+language plpgsql security definer set search_path = privado, public as $$
+declare c privado.codigos; a privado.ajustes;
+begin
+  select * into c from privado.codigos where codigo = privado.norm(p_codigo);
+  if not found then
+    perform pg_sleep(0.6);
+    raise exception 'Código inválido';
+  end if;
+  select * into a from privado.ajustes where id = 1;
+  return privado.pago_json(c) || jsonb_build_object(
+    'monto', a.monto_entrada, 'instrucciones', a.pago_instrucciones,
+    'qr', a.qr_pago, 'comprobante', c.comprobante);
+end $$;
+
+-- Subir (o cambiar) el comprobante de pago
+create or replace function public.subir_comprobante(p_codigo text, p_imagen text) returns jsonb
+language plpgsql security definer set search_path = privado, public as $$
+declare c privado.codigos;
+begin
+  select * into c from privado.codigos where codigo = privado.norm(p_codigo);
+  if not found then
+    perform pg_sleep(0.6);
+    raise exception 'Código inválido';
+  end if;
+  if c.pago_estado = 'aprobado' then
+    raise exception 'Tu pago ya fue aprobado 🎉';
+  end if;
+  if coalesce(p_imagen, '') = '' or not privado.imagen_valida(p_imagen, 1500000) then
+    raise exception 'El comprobante debe ser una imagen (foto o captura) y no muy pesada';
+  end if;
+  update privado.codigos
+  set comprobante = p_imagen, comprobante_en = now(), pago_estado = 'pendiente', pago_nota = ''
+  where codigo = c.codigo
+  returning * into c;
+  return privado.pago_json(c);
+end $$;
+
+-- Crear o editar el perfil. Un código = un solo perfil, y solo con el pago aprobado.
 create or replace function public.guardar_perfil(p_codigo text, p_datos jsonb) returns jsonb
 language plpgsql security definer set search_path = privado, public as $$
 declare
@@ -172,6 +256,7 @@ declare
   v_gusta  text := btrim(coalesce(p_datos->>'me_gusta', ''));
   v_no     text := btrim(coalesce(p_datos->>'no_regalar', ''));
   v_talla  text := btrim(coalesce(p_datos->>'talla', ''));
+  v_deseos jsonb := privado.limpiar_deseos(p_datos->'deseos');
 begin
   select * into c from privado.codigos where codigo = privado.norm(p_codigo);
   if not found then
@@ -186,17 +271,20 @@ begin
   if char_length(v_apodo) > 40 or char_length(v_gusta) > 600 or char_length(v_no) > 400 or char_length(v_talla) > 60 then
     raise exception 'Algún campo es demasiado largo';
   end if;
-  if v_foto <> '' and (v_foto !~ '^data:image/(jpeg|png|webp);base64,' or char_length(v_foto) > 400000) then
+  if not privado.imagen_valida(v_foto, 400000) then
     raise exception 'La foto no es válida o es muy pesada';
   end if;
 
   p := privado.participante(p_codigo);
   if p.id is null then
+    if c.pago_estado <> 'aprobado' then
+      raise exception 'Primero el organizador tiene que aprobar tu pago';
+    end if;
     if not a.registro_abierto or exists (select 1 from privado.sorteo) then
       raise exception 'El registro ya está cerrado 😢 Habla con el organizador';
     end if;
-    insert into privado.participantes (codigo, nombre, apodo, foto, me_gusta, no_regalar, talla)
-    values (c.codigo, v_nombre, v_apodo, v_foto, v_gusta, v_no, v_talla)
+    insert into privado.participantes (codigo, nombre, apodo, foto, me_gusta, no_regalar, talla, deseos)
+    values (c.codigo, v_nombre, v_apodo, v_foto, v_gusta, v_no, v_talla, v_deseos)
     returning * into p;
     update privado.codigos set usado_en = now() where codigo = c.codigo;
   else
@@ -204,6 +292,7 @@ begin
     update privado.participantes set
       nombre = v_nombre, apodo = v_apodo, foto = v_foto,
       me_gusta = v_gusta, no_regalar = v_no, talla = v_talla,
+      deseos = case when p_datos ? 'deseos' then v_deseos else deseos end,
       actualizado_en = now()
     where id = p.id
     returning * into p;
@@ -211,13 +300,30 @@ begin
   return privado.perfil_json(p);
 end $$;
 
--- Lista de participantes (solo para quien tiene un código válido)
+-- Guardar solo la lista de deseos (se puede cambiar en cualquier momento)
+create or replace function public.guardar_deseos(p_codigo text, p_deseos jsonb) returns jsonb
+language plpgsql security definer set search_path = privado, public as $$
+declare p privado.participantes;
+begin
+  p := privado.participante(p_codigo);
+  if p.id is null then
+    perform pg_sleep(0.6);
+    raise exception 'Primero crea tu perfil';
+  end if;
+  update privado.participantes
+  set deseos = privado.limpiar_deseos(p_deseos), actualizado_en = now()
+  where id = p.id
+  returning * into p;
+  return p.deseos;
+end $$;
+
+-- Lista de participantes (solo para quien ya tiene su pago aprobado)
 create or replace function public.participantes(p_codigo text) returns jsonb
 language plpgsql security definer set search_path = privado, public as $$
 begin
-  if not exists (select 1 from privado.codigos where codigo = privado.norm(p_codigo)) then
+  if not exists (select 1 from privado.codigos where codigo = privado.norm(p_codigo) and pago_estado = 'aprobado') then
     perform pg_sleep(0.6);
-    raise exception 'Código inválido';
+    raise exception 'Código inválido o pago sin aprobar';
   end if;
   return coalesce((
     select jsonb_agg(privado.perfil_json(p) order by p.creado_en)
@@ -265,16 +371,43 @@ begin
     'ajustes', (select jsonb_build_object(
         'nombre_evento', nombre_evento, 'revelar_en', revelar_en,
         'registro_abierto', registro_abierto, 'monto_regalo', monto_regalo,
-        'fecha_evento', fecha_evento)
+        'fecha_evento', fecha_evento, 'monto_entrada', monto_entrada,
+        'pago_instrucciones', pago_instrucciones, 'qr_pago', qr_pago)
       from privado.ajustes where id = 1),
     'ahora', now(),
     'sorteo_hecho', exists (select 1 from privado.sorteo),
     'codigos', coalesce((
       select jsonb_agg(jsonb_build_object(
           'codigo', c.codigo, 'etiqueta', c.etiqueta, 'creado_en', c.creado_en,
-          'usado_en', c.usado_en, 'nombre', p.nombre, 'foto', p.foto <> '')
+          'usado_en', c.usado_en, 'nombre', p.nombre, 'foto', p.foto <> '',
+          'pago_estado', c.pago_estado, 'pago_nota', c.pago_nota,
+          'comprobante_en', c.comprobante_en, 'tiene_comprobante', c.comprobante <> '')
         order by c.creado_en, c.codigo)
       from privado.codigos c left join privado.participantes p on p.codigo = c.codigo), '[]'::jsonb));
+end $$;
+
+create or replace function public.admin_comprobante(p_clave text, p_codigo text) returns text
+language plpgsql security definer set search_path = privado, public as $$
+begin
+  perform privado.exigir_admin(p_clave);
+  return (select comprobante from privado.codigos where codigo = privado.norm(p_codigo));
+end $$;
+
+-- Aprobar o rechazar un pago (también sirve para marcar como pagado a quien pagó en efectivo)
+create or replace function public.admin_revisar_pago(p_clave text, p_codigo text, p_aprobar boolean, p_nota text default '')
+returns void
+language plpgsql security definer set search_path = privado, public as $$
+begin
+  perform privado.exigir_admin(p_clave);
+  if not p_aprobar and exists (select 1 from privado.participantes where codigo = privado.norm(p_codigo)) then
+    raise exception 'Esta persona ya creó su perfil. Si no pagó, borra su código.';
+  end if;
+  update privado.codigos set
+    pago_estado = case when p_aprobar then 'aprobado' else 'rechazado' end,
+    pago_nota = case when p_aprobar then '' else left(btrim(coalesce(p_nota, '')), 200) end,
+    pago_revisado_en = now()
+  where codigo = privado.norm(p_codigo);
+  if not found then raise exception 'Ese código no existe'; end if;
 end $$;
 
 create or replace function public.admin_crear_codigos(p_clave text, p_etiquetas text[]) returns jsonb
@@ -307,12 +440,18 @@ create or replace function public.admin_guardar_ajustes(p_clave text, p_datos js
 language plpgsql security definer set search_path = privado, public as $$
 begin
   perform privado.exigir_admin(p_clave);
+  if p_datos ? 'qr_pago' and not privado.imagen_valida(coalesce(p_datos->>'qr_pago', ''), 1500000) then
+    raise exception 'El QR debe ser una imagen y no muy pesada';
+  end if;
   update privado.ajustes set
-    nombre_evento    = coalesce(nullif(btrim(p_datos->>'nombre_evento'), ''), nombre_evento),
-    revelar_en       = coalesce((p_datos->>'revelar_en')::timestamptz, revelar_en),
-    registro_abierto = coalesce((p_datos->>'registro_abierto')::boolean, registro_abierto),
-    monto_regalo     = coalesce(p_datos->>'monto_regalo', monto_regalo),
-    fecha_evento     = coalesce(p_datos->>'fecha_evento', fecha_evento)
+    nombre_evento      = coalesce(nullif(btrim(p_datos->>'nombre_evento'), ''), nombre_evento),
+    revelar_en         = coalesce((p_datos->>'revelar_en')::timestamptz, revelar_en),
+    registro_abierto   = coalesce((p_datos->>'registro_abierto')::boolean, registro_abierto),
+    monto_regalo       = coalesce(left(p_datos->>'monto_regalo', 60), monto_regalo),
+    fecha_evento       = coalesce(left(p_datos->>'fecha_evento', 120), fecha_evento),
+    monto_entrada      = coalesce(left(p_datos->>'monto_entrada', 40), monto_entrada),
+    pago_instrucciones = coalesce(left(p_datos->>'pago_instrucciones', 400), pago_instrucciones),
+    qr_pago            = case when p_datos ? 'qr_pago' then coalesce(p_datos->>'qr_pago', '') else qr_pago end
   where id = 1;
 end $$;
 
@@ -366,9 +505,11 @@ begin
   for r in
     select p.oid::regprocedure as fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in (
-      'estado', 'entrar', 'guardar_perfil', 'participantes', 'mi_amigo',
-      'admin_estado', 'admin_crear_codigos', 'admin_borrar_codigo', 'admin_guardar_ajustes',
-      'admin_sortear', 'admin_reiniciar_sorteo', 'admin_cambiar_clave')
+      'estado', 'entrar', 'datos_pago', 'subir_comprobante', 'guardar_perfil', 'guardar_deseos',
+      'participantes', 'mi_amigo',
+      'admin_estado', 'admin_comprobante', 'admin_revisar_pago', 'admin_crear_codigos',
+      'admin_borrar_codigo', 'admin_guardar_ajustes', 'admin_sortear', 'admin_reiniciar_sorteo',
+      'admin_cambiar_clave')
   loop
     execute format('revoke all on function %s from public', r.fn);
     foreach rol in array array['anon', 'authenticated'] loop

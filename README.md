@@ -4,9 +4,12 @@ Página para el intercambio de regalos de **La Foraneada 2.0 – Evento de Navid
 
 - Al entrar se ve el **video de Papá Noel** (con nieve y luces) y luego pasa a la página.
 - Cada persona entra con un **código que le pasa el organizador**. **Un código = un solo perfil.**
-- Cada uno arma su perfil: foto, nombre, apodo, qué le gusta, qué NO le regalen y talla.
+- Lo primero que ve es el **QR para pagar la entrada (Bs 30)** y sube su **comprobante**.
+  El organizador lo revisa en `/admin` y recién al **aprobarlo** la persona puede registrarse.
+- Cada uno arma su perfil: foto, nombre, apodo, **lista de deseos** (con links opcionales),
+  qué más le gusta, qué NO le regalen y talla. La lista se puede cambiar cuando quieran.
 - Un **contador** muestra cuánto falta para el **lunes 30 de noviembre a las 00:00 (hora Bolivia)**.
-- A esa hora cada uno abre su regalo y ve **solo a quién le toca a él/ella**.
+- A esa hora cada uno abre su regalo y ve **solo a quién le toca**, con **su lista de deseos**.
 - El sorteo lo hace el **servidor** y forma un solo círculo: nadie se saca a sí mismo.
   Cambiar la hora del celular no sirve de nada, y **ni el organizador puede ver quién le toca a quién**.
 
@@ -72,9 +75,14 @@ video-papa-noel/         → script que generó el disfraz del video (no se publ
 
 1. Entra a `https://tu-pagina.vercel.app/admin` con tu clave.
 2. En **Crear códigos** escribe un nombre por línea (las 15 personas) → **Generar códigos**.
-3. A cada uno mándale su código con el botón **WhatsApp**. El mensaje ya lleva un link
-   que entra directo con su código.
-4. En **Ajustes** puedes cambiar la hora de revelación, el monto del regalo y la fecha/lugar del evento.
+3. En **Ajustes** sube **tu QR de pago**, pon el costo de la entrada (Bs 30) y, si quieres,
+   instrucciones (banco, a nombre de quién, etc.). Toca **Guardar ajustes**.
+4. A cada uno mándale su código con el botón **WhatsApp**. El mensaje ya lleva un link
+   que entra directo con su código y explica los pasos.
+5. Cuando alguien sube su comprobante aparece en **Pagos por revisar**: ábrelo, revisa que
+   el depósito te llegó y toca **Aprobar** (o **Rechazar** con un motivo que la persona verá).
+   Si alguien te paga en efectivo, usa **💵 Pagó** en su fila.
+6. En **Ajustes** también puedes cambiar la hora de revelación, el monto del regalo y la fecha/lugar.
 
 Si se suma alguien más, solo crea otro código. Cuando llegue la hora (o si das **Sortear ahora**),
 el registro se cierra solo.
@@ -96,7 +104,8 @@ npm run dev
 ```
 
 Sin archivo `.env` funciona en **modo demo**: todo se guarda en tu navegador.
-Usa el código `DEMO01` y en `/admin` la clave `admin`.
+Usa el código `DEMO01`: sube cualquier imagen como comprobante y apruébalo en
+`/admin.html` (clave `admin`). El QR de la demo es de ejemplo.
 
 Para conectarlo a Supabase en local, copia `frontend/.env.example` como `frontend/.env` y llena los datos.
 

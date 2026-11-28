@@ -1,9 +1,11 @@
 import { api, DEMO } from './api.js';
-import { $, $$, esc, fechaBonita, toast, isoAInputBolivia, inputBoliviaAIso } from './util.js';
+import { $, $$, esc, fechaBonita, toast, isoAInputBolivia, inputBoliviaAIso, comprimirFoto } from './util.js';
 
 const SS = 'foraneada_admin';
 let clave = (() => { try { return sessionStorage.getItem(SS) || ''; } catch { return ''; } })();
 let datos = null;
+let qrNuevo; // undefined = sin cambios; '' = quitar; data URL = nuevo
+let ajustesSucio = false; // hay cambios sin guardar en Ajustes
 
 if (DEMO) $('#demo-aviso').hidden = false;
 
@@ -11,8 +13,22 @@ const urlCodigo = (c) => `${location.origin}/?codigo=${encodeURIComponent(c)}`;
 const mensaje = (c) =>
   `🎄 *La Foraneada 2.0 · Amigo Secreto* 🎁\n\n` +
   `${c.etiqueta ? `¡Hola ${c.etiqueta}! ` : ''}Tu código es: *${c.codigo}*\n\n` +
-  `Entra aquí y arma tu perfil (solo puedes crear uno):\n${urlCodigo(c.codigo)}\n\n` +
-  `${datos?.ajustes?.revelar_en ? `El ${fechaBonita(datos.ajustes.revelar_en)} descubres a quién le regalas 🤫` : ''}`;
+  `Entra aquí:\n${urlCodigo(c.codigo)}\n\n` +
+  `1️⃣ Paga tu entrada (${datos?.ajustes?.monto_entrada || 'Bs 30'}) con el QR y sube tu comprobante\n` +
+  `2️⃣ Cuando lo apruebe, arma tu perfil y tu lista de deseos\n` +
+  `${datos?.ajustes?.revelar_en ? `3️⃣ El ${fechaBonita(datos.ajustes.revelar_en)} descubres a quién le regalas 🤫` : ''}`;
+
+const ESTADOS = {
+  sin: ['⏳ No pagó todavía', ''],
+  pendiente: ['🧾 Subió comprobante — revisar', 'revisar'],
+  rechazado: ['✕ Pago rechazado', 'rechazado'],
+  aprobado: ['✓ Pagó — falta su perfil', 'pagado'],
+};
+function estadoCodigo(c) {
+  if (c.nombre) return [`✓ Registrado como <b>${esc(c.nombre)}</b>${c.foto ? ' 📷' : ''}`, 'usado'];
+  const [txt, cls] = ESTADOS[c.pago_estado] || ESTADOS.sin;
+  return [txt + (c.pago_estado === 'rechazado' && c.pago_nota ? ` <i>(${esc(c.pago_nota)})</i>` : ''), cls];
+}
 
 async function copiar(texto) {
   try {
@@ -38,32 +54,107 @@ async function cargar() {
   }
 }
 
+// ---------------------------------------------------------- comprobantes
+async function verComprobante(codigo) {
+  const c = datos.codigos.find((x) => x.codigo === codigo);
+  $('#modal-contenido').innerHTML = '<p class="a-desc">Cargando comprobante...</p>';
+  $('#modal').showModal();
+  try {
+    const img = await api.admin.comprobante(clave, codigo);
+    $('#modal-contenido').innerHTML = `
+      <h3 class="marker comp-titulo">${esc(c.etiqueta || 'Sin nombre')} · <span class="pixel">${esc(c.codigo)}</span></h3>
+      ${c.comprobante_en ? `<p class="a-desc">Subido el ${esc(fechaBonita(c.comprobante_en))}</p>` : ''}
+      ${img ? `<a href="${esc(img)}" target="_blank" rel="noopener"><img class="comp-img" src="${esc(img)}" alt="Comprobante de ${esc(c.etiqueta)}"></a>`
+            : '<p class="a-desc">No subió comprobante.</p>'}
+      ${c.nombre ? '' : `
+      <div class="fila comp-acciones">
+        ${c.pago_estado !== 'aprobado' ? '<button class="btn btn-verde" id="m-aprobar">✓ Aprobar pago</button>' : ''}
+        ${c.pago_estado !== 'rechazado' ? '<button class="btn btn-fantasma" id="m-rechazar">✕ Rechazar</button>' : ''}
+      </div>`}`;
+    $('#m-aprobar')?.addEventListener('click', () => revisar(codigo, true));
+    $('#m-rechazar')?.addEventListener('click', () => revisar(codigo, false));
+  } catch (e) {
+    $('#modal-contenido').innerHTML = `<p class="error">${esc(e.message)}</p>`;
+  }
+}
+
+async function revisar(codigo, aprobar) {
+  let nota = '';
+  if (!aprobar) {
+    nota = prompt('¿Por qué lo rechazas? (lo verá la persona)', 'No me llegó el depósito');
+    if (nota === null) return;
+  }
+  try {
+    await api.admin.revisarPago(clave, codigo, aprobar, nota);
+    toast(aprobar ? 'Pago aprobado ✓' : 'Pago rechazado', aprobar ? 'bien' : '');
+    if ($('#modal').open) $('#modal').close();
+    cargar();
+  } catch (e) { toast(e.message, 'mal'); }
+}
+
+// ---------------------------------------------------------- render
+function filaCodigo(c, modo = 'normal') {
+  const [estado, cls] = estadoCodigo(c);
+  const acciones = modo === 'revisar'
+    ? `<button class="btn btn-chico btn-verde" data-ver="${esc(c.codigo)}">Ver comprobante</button>`
+    : `
+      <a class="btn btn-chico btn-wsp" href="https://wa.me/?text=${encodeURIComponent(mensaje(c))}" target="_blank" rel="noopener">WhatsApp</a>
+      <button class="btn btn-chico btn-fantasma" data-copiar="${esc(c.codigo)}">Copiar</button>
+      ${c.tiene_comprobante ? `<button class="btn btn-chico btn-fantasma" data-ver="${esc(c.codigo)}" title="Ver comprobante">🧾</button>` : ''}
+      ${c.pago_estado !== 'aprobado' ? `<button class="btn btn-chico btn-fantasma" data-pagado="${esc(c.codigo)}" title="Marcar como pagado (efectivo)">💵 Pagó</button>` : ''}
+      <button class="btn btn-chico btn-borrar" data-borrar="${esc(c.codigo)}" aria-label="Borrar ${esc(c.codigo)}" title="Borrar">✕</button>`;
+  return `
+    <div class="fila-codigo ${cls}">
+      <div class="fc-info">
+        <span class="fc-codigo">${esc(c.codigo)}</span>
+        <span class="fc-etiqueta">${esc(c.etiqueta || 'Sin nombre')}</span>
+        <span class="fc-estado">${estado}</span>
+      </div>
+      <div class="fc-acciones">${acciones}</div>
+    </div>`;
+}
+
+function fillAjustes(f, a) {
+  f.revelar_en.value = isoAInputBolivia(a.revelar_en);
+  f.monto_entrada.value = a.monto_entrada || '';
+  f.pago_instrucciones.value = a.pago_instrucciones || '';
+  f.monto_regalo.value = a.monto_regalo || '';
+  f.fecha_evento.value = a.fecha_evento || '';
+  f.registro_abierto.checked = a.registro_abierto;
+}
+
+function pintarQr(src) {
+  $('#qr-preview').innerHTML = src ? `<img src="${esc(src)}" alt="Tu QR">` : '<span>Sin QR</span>';
+  $('#btn-quitar-qr').hidden = !src;
+}
+
 function render() {
   const cods = datos.codigos;
   const reg = cods.filter((c) => c.nombre).length;
+  const pagados = cods.filter((c) => c.pago_estado === 'aprobado').length;
+  const porRevisar = cods.filter((c) => c.pago_estado === 'pendiente');
   const a = datos.ajustes;
   const revelado = Date.parse(datos.ahora) >= Date.parse(a.revelar_en);
 
   $('#stats').innerHTML = `
     <div class="stat"><b>${cods.length}</b><span>códigos</span></div>
+    <div class="stat ${porRevisar.length ? 'amarillo' : ''}"><b>${porRevisar.length}</b><span>pagos por revisar</span></div>
+    <div class="stat verde"><b>${pagados}</b><span>pagaron</span></div>
     <div class="stat verde"><b>${reg}</b><span>registrados</span></div>
-    <div class="stat amarillo"><b>${cods.length - reg}</b><span>pendientes</span></div>
     <div class="stat ${datos.sorteo_hecho ? 'verde' : 'rojo'}"><b>${datos.sorteo_hecho ? '✓' : '—'}</b><span>${datos.sorteo_hecho ? 'sorteo hecho' : 'sin sortear'}</span></div>`;
 
-  $('#lista-codigos').innerHTML = cods.length ? cods.map((c) => `
-    <div class="fila-codigo ${c.nombre ? 'usado' : ''}">
-      <div class="fc-info">
-        <span class="fc-codigo">${esc(c.codigo)}</span>
-        <span class="fc-etiqueta">${esc(c.etiqueta || 'Sin nombre')}</span>
-        <span class="fc-estado">${c.nombre ? `✓ Registrado como <b>${esc(c.nombre)}</b>${c.foto ? ' 📷' : ''}` : '⏳ Todavía no se registra'}</span>
-      </div>
-      <div class="fc-acciones">
-        <a class="btn btn-chico btn-wsp" href="https://wa.me/?text=${encodeURIComponent(mensaje(c))}" target="_blank" rel="noopener">WhatsApp</a>
-        <button class="btn btn-chico btn-fantasma" data-copiar="${esc(c.codigo)}">Copiar</button>
-        <button class="btn btn-chico btn-borrar" data-borrar="${esc(c.codigo)}" aria-label="Borrar ${esc(c.codigo)}" title="Borrar">✕</button>
-      </div>
-    </div>`).join('') : '<p class="a-desc">Todavía no creaste códigos. Empieza arriba 👆</p>';
+  $('#seccion-revisar').hidden = !porRevisar.length;
+  $('#lista-revisar').innerHTML = porRevisar.map((c) => filaCodigo(c, 'revisar')).join('');
 
+  $('#lista-codigos').innerHTML = cods.length
+    ? cods.map((c) => filaCodigo(c)).join('')
+    : '<p class="a-desc">Todavía no creaste códigos. Empieza arriba 👆</p>';
+
+  $$('[data-ver]').forEach((b) => b.addEventListener('click', () => verComprobante(b.dataset.ver)));
+  $$('[data-pagado]').forEach((b) => b.addEventListener('click', () => {
+    const c = cods.find((x) => x.codigo === b.dataset.pagado);
+    if (confirm(`¿Marcar a ${c.etiqueta || c.codigo} como que ya pagó (por ejemplo en efectivo)?`)) revisar(c.codigo, true);
+  }));
   $$('[data-copiar]').forEach((b) => b.addEventListener('click', () => copiar(mensaje(cods.find((c) => c.codigo === b.dataset.copiar)))));
   $$('[data-borrar]').forEach((b) => b.addEventListener('click', async () => {
     const c = cods.find((x) => x.codigo === b.dataset.borrar);
@@ -77,10 +168,11 @@ function render() {
   }));
 
   const f = $('#form-ajustes');
-  f.revelar_en.value = isoAInputBolivia(a.revelar_en);
-  f.monto_regalo.value = a.monto_regalo || '';
-  f.fecha_evento.value = a.fecha_evento || '';
-  f.registro_abierto.checked = a.registro_abierto;
+  if (!ajustesSucio) fillAjustes(f, a);
+  if (!ajustesSucio) {
+    qrNuevo = undefined;
+    pintarQr(a.qr_pago);
+  }
 
   $('#sorteo-info').innerHTML = `
     <p class="sorteo-estado">${datos.sorteo_hecho
@@ -91,7 +183,7 @@ function render() {
       ${datos.sorteo_hecho && !revelado ? '<button class="btn btn-fantasma" id="btn-reiniciar">Deshacer sorteo</button>' : ''}
     </div>`;
   $('#btn-sortear')?.addEventListener('click', async () => {
-    if (!confirm(`Se sortearán ${reg} personas y se cerrará el registro. Los ${cods.length - reg} pendientes quedarán fuera. ¿Seguir?`)) return;
+    if (!confirm(`Se sortearán ${reg} personas y se cerrará el registro. Los ${cods.length - reg} sin perfil quedarán fuera. ¿Seguir?`)) return;
     try {
       const n = await api.admin.sortear(clave);
       toast(`Sorteo hecho entre ${n} personas 🎉`, 'bien');
@@ -108,6 +200,7 @@ function render() {
   });
 }
 
+// ---------------------------------------------------------- eventos
 $('#form-login').addEventListener('submit', (e) => {
   e.preventDefault();
   clave = $('#clave').value;
@@ -136,16 +229,35 @@ $('#btn-copiar-todos').addEventListener('click', () => {
   copiar(txt);
 });
 
+$('#input-qr').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    ajustesSucio = true;
+    qrNuevo = await comprimirFoto(file, 900, 0.92, 'image/png');
+    if (qrNuevo.length > 1400000) qrNuevo = await comprimirFoto(file, 900, 0.9);
+    pintarQr(qrNuevo);
+    toast('QR listo. Toca "Guardar ajustes" 👇');
+  } catch (err) { toast(err.message, 'mal'); }
+});
+$('#btn-quitar-qr').addEventListener('click', () => { ajustesSucio = true; qrNuevo = ''; pintarQr(''); });
+$('#form-ajustes').addEventListener('input', () => { ajustesSucio = true; });
+
 $('#form-ajustes').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
+  const cambios = {
+    revelar_en: inputBoliviaAIso(f.revelar_en.value),
+    monto_entrada: f.monto_entrada.value.trim(),
+    pago_instrucciones: f.pago_instrucciones.value.trim(),
+    monto_regalo: f.monto_regalo.value.trim(),
+    fecha_evento: f.fecha_evento.value.trim(),
+    registro_abierto: f.registro_abierto.checked,
+  };
+  if (qrNuevo !== undefined) cambios.qr_pago = qrNuevo;
   try {
-    await api.admin.guardarAjustes(clave, {
-      revelar_en: inputBoliviaAIso(f.revelar_en.value),
-      monto_regalo: f.monto_regalo.value.trim(),
-      fecha_evento: f.fecha_evento.value.trim(),
-      registro_abierto: f.registro_abierto.checked,
-    });
+    await api.admin.guardarAjustes(clave, cambios);
+    ajustesSucio = false;
     toast('Ajustes guardados', 'bien');
     cargar();
   } catch (err) { toast(err.message, 'mal'); }
@@ -163,10 +275,14 @@ $('#form-clave').addEventListener('submit', async (e) => {
   } catch (err) { toast(err.message, 'mal'); }
 });
 
+$('#modal').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 $('#btn-salir').addEventListener('click', () => {
   clave = '';
   try { sessionStorage.removeItem(SS); } catch { /* nada */ }
   location.reload();
 });
+
+// refresca cada 30 s para ver comprobantes nuevos sin recargar
+setInterval(() => { if (clave && !$('#panel-admin').hidden && !$('#modal').open) cargar(); }, 30000);
 
 if (clave) cargar();

@@ -41,8 +41,8 @@ export function toast(msg, tipo = '') {
   toastTimer = setTimeout(() => el.classList.remove('visible'), 3200);
 }
 
-// Reduce la foto a máx. 420px para que cargue rápido (y no pese en la base de datos)
-export function comprimirFoto(file, max = 420) {
+// Reduce la imagen (por defecto a máx. 420px) para que cargue rápido y no pese en la base de datos
+export function comprimirFoto(file, max = 420, calidad = 0.82, tipo = 'image/jpeg') {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) return reject(new Error('Eso no es una imagen'));
     const img = new Image();
@@ -52,9 +52,12 @@ export function comprimirFoto(file, max = 420) {
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * s);
       c.height = Math.round(img.height * s);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; // fondo blanco para PNG con transparencia
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      resolve(c.toDataURL('image/jpeg', 0.82));
+      resolve(c.toDataURL(tipo, calidad));
     };
     img.onerror = () => reject(new Error('No se pudo leer la imagen'));
     img.src = url;

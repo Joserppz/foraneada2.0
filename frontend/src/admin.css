@@ -85,3 +85,48 @@
   .fc-acciones .btn { flex: 1 1 auto; }
   .fc-acciones .btn-borrar { flex: 0 0 44px; }
 }
+
+/* ---- pagos ---- */
+.stats { grid-template-columns: repeat(5, 1fr); }
+.revisar { border: 3px solid #e8c934; }
+.fila-codigo.revisar { border-style: solid; border-color: #e8c934; background: #fffbe6; }
+.fila-codigo.pagado { border-style: solid; border-color: rgba(31, 154, 85, .35); }
+.fila-codigo.rechazado { border-style: solid; border-color: rgba(212, 42, 51, .5); background: #fff4f4; }
+.fc-estado i { color: var(--rojo); }
+.fc-acciones { flex-wrap: wrap; }
+
+.form-ajustes textarea {
+  min-height: 48px; padding: .6rem .8rem;
+  border: 2px solid #d7cbb3; border-radius: 10px;
+  background: var(--blanco); color: var(--tinta);
+  font: inherit; font-weight: 700; resize: vertical;
+}
+.form-ajustes textarea:focus { outline: none; border-color: var(--verde); box-shadow: 0 0 0 3px rgba(31, 154, 85, .2); }
+.qr-campo { display: grid; gap: 6px; }
+.qr-label { font-weight: 800; font-size: .92rem; }
+.qr-fila { display: flex; gap: 14px; align-items: center; }
+.qr-preview {
+  flex: 0 0 auto;
+  display: grid; place-items: center;
+  width: 104px; height: 104px;
+  background: var(--blanco);
+  border: 2px dashed #d7cbb3; border-radius: 10px;
+  overflow: hidden;
+  font-size: .8rem; color: var(--tinta-suave); font-weight: 700;
+}
+.qr-preview img { width: 100%; height: 100%; object-fit: contain; }
+.qr-botones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.qr-botones .a-desc { margin: 0; width: 100%; font-size: .8rem; }
+
+.modal-comprobante { width: min(94vw, 520px); }
+.comp-titulo { margin: 0 0 .2rem; color: var(--rojo); font-size: 1.3rem; padding-right: 40px; }
+.comp-titulo .pixel { font-size: 1rem; color: var(--tinta); }
+.comp-img { width: 100%; max-height: 62vh; object-fit: contain; background: var(--crema-2); border-radius: 8px; }
+.comp-acciones { margin-top: 14px; }
+.comp-acciones .btn { flex: 1 1 auto; }
+.modal-comprobante .btn-fantasma { color: var(--tinta); }
+
+@media (max-width: 720px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .stats .stat:first-child { grid-column: 1 / -1; }
+}
