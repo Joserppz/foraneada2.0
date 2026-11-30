@@ -65,7 +65,7 @@ export const WHATSAPP_ORGANIZADOR = '59167916716';
 
 // Dónde y cuándo es el evento (fijo)
 export const EVENTO = {
-  fecha: 'Sábado 12 de diciembre',
+  fecha: 'Domingo 13 de diciembre',
   hora: 'desde las 14:00',
   lugar: 'Casa José',
   direccion: 'Calle 5 de Obrajes, Edificio Villa Regina, Dpto. 3.2B',
