@@ -822,6 +822,9 @@ code { font-family: var(--f-pixel); letter-spacing: .08em; }
 .deseo-nuevo input:focus { outline: none; border-color: var(--verde); box-shadow: 0 0 0 3px rgba(31, 154, 85, .2); }
 .mis-deseos-titulo { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .guardado { font-size: .85rem; font-weight: 800; color: var(--verde); }
+.deseo-aviso { margin: 6px 2px 0; min-height: 1.2em; font-size: .85rem; font-weight: 700; color: var(--verde); }
+.deseo-aviso.mal { color: var(--rojo); }
+.deseo-texto a { overflow-wrap: anywhere; }
 
 /* deseos del amigo (sobre fondo oscuro) */
 .deseos-amigo { max-width: 440px; margin: 1.2rem auto 0; text-align: left; }

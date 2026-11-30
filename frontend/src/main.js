@@ -141,8 +141,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('input', (e) => {
   const v = String(e.target?.value || '').replace(/[\s-]/g, '');
-  const m = v.match(/(?:^|\D)(\d{8})(?!\d)/);
-  if (m) probarSecreto(m[1]);
+  if (/^\d{8}$/.test(v)) probarSecreto(v);
 }, true);
 
 // ======================================================= RECORDAR DÓNDE ESTABAS
@@ -416,6 +415,29 @@ async function renderPago() {
 }
 
 // ---------------------------------------------------------- lista de deseos
+const MAX_LINK = 2000;
+
+// Saca un link válido de lo que se pegó. Sirve aunque venga con texto alrededor
+// ("Mira este producto https://...") o sin https://. Devuelve '' si no hay nada,
+// o null si lo que hay no es un link.
+export function normalizarLink(valor) {
+  const v = String(valor || '').trim();
+  if (!v) return '';
+  let u = (v.match(/https?:\/\/[^\s<>"']+/i) || [])[0]
+    || v.split(/\s+/).find((w) => /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+([/?#]|$)/i.test(w));
+  if (!u) return null;
+  if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
+  u = u.replace(/[),.;!?]+$/, '');
+  try {
+    const url = new URL(u);
+    if (!/^https?:$/.test(url.protocol) || !url.hostname.includes('.')) return null;
+    return url.href.length <= MAX_LINK ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+const sitioDe = (link) => { try { return new URL(link).hostname.replace(/^www\./, ''); } catch { return 'link'; } };
+
 // Editor reutilizable: en el formulario guarda en memoria; en "mi zona" guarda al toque.
 function editorDeseos(cont, inicial, alCambiar) {
   const deseos = (inicial || []).map((d) => ({ ...d }));
@@ -432,20 +454,48 @@ function editorDeseos(cont, inicial, alCambiar) {
       ${deseos.length < 15 ? `
       <div class="deseo-nuevo">
         <input class="deseo-input" maxlength="120" placeholder="Ej: Audífonos bluetooth" aria-label="Nuevo deseo">
-        <input class="deseo-link" maxlength="400" inputmode="url" placeholder="Link (opcional)" aria-label="Link del deseo (opcional)">
+        <input class="deseo-link" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"
+               maxlength="${MAX_LINK + 500}" placeholder="Pega el link (opcional)" aria-label="Link del deseo (opcional)">
         <button type="button" class="btn btn-chico btn-rojo deseo-agregar">+ Agregar</button>
-      </div>` : '<p class="nota">Llegaste al máximo de 15 deseos.</p>'}`;
+      </div>
+      <p class="deseo-aviso" aria-live="polite"></p>` : '<p class="nota">Llegaste al máximo de 15 deseos.</p>'}`;
     $$('.deseo-quitar', cont).forEach((b) => b.addEventListener('click', () => {
       deseos.splice(Number(b.dataset.i), 1);
       pintar();
       alCambiar(deseos);
     }));
+    const aviso = (msg, mal = true) => {
+      const el = $('.deseo-aviso', cont);
+      if (el) { el.textContent = msg; el.classList.toggle('mal', mal); }
+    };
+    const campoTexto = $('.deseo-input', cont);
+    const campoLink = $('.deseo-link', cont);
+    // si pegan un link en el campo del nombre, se pasa solo al campo del link
+    campoTexto?.addEventListener('input', () => {
+      const m = campoTexto.value.match(/https?:\/\/\S+/i);
+      if (m && !campoLink.value.trim()) {
+        campoLink.value = m[0];
+        campoTexto.value = campoTexto.value.replace(m[0], '').replace(/\s+/g, ' ').trim();
+        campoLink.dispatchEvent(new Event('input'));
+      }
+    });
+    campoLink?.addEventListener('input', () => {
+      const l = normalizarLink(campoLink.value);
+      if (!campoLink.value.trim()) aviso('', false);
+      else if (l === null) aviso('Eso no parece un link. Cópialo desde la tienda y pégalo aquí.');
+      else aviso(`Link de ${sitioDe(l)} listo. Toca "+ Agregar".`, false);
+    });
     const agregar = () => {
-      const texto = $('.deseo-input', cont).value.trim();
-      let link = $('.deseo-link', cont).value.trim();
-      if (!texto) return $('.deseo-input', cont).focus();
-      if (link && !/^https?:\/\//i.test(link)) link = `https://${link}`;
-      deseos.push({ texto, link });
+      let texto = campoTexto.value.trim();
+      const link = normalizarLink(campoLink.value);
+      if (link === null) { aviso('Eso no parece un link. Cópialo desde la tienda y pégalo aquí.'); return campoLink.focus(); }
+      if (!texto && !link) { aviso('Escribe qué te gustaría recibir o pega un link.'); return campoTexto.focus(); }
+      if (!texto) {
+        // si pegaron "Nombre del producto https://...", se usa ese nombre
+        const resto = campoLink.value.replace(/https?:\/\/\S+/gi, '').replace(/\s+/g, ' ').trim();
+        texto = resto.length >= 3 ? resto : `Algo de ${sitioDe(link)}`;
+      }
+      deseos.push({ texto: texto.slice(0, 120), link });
       pintar();
       $('.deseo-input', cont)?.focus();
       alCambiar(deseos);
@@ -567,8 +617,14 @@ function renderFormulario() {
     const datos = Object.fromEntries(['nombre', 'apodo', 'me_gusta', 'no_regalar', 'talla'].map((k) => [k, (fd.get(k) || '').trim()]));
     datos.foto = foto;
     // si dejó algo escrito en el campo de deseo sin tocar "Agregar", también cuenta
-    const pendiente = $('.deseo-input')?.value.trim();
-    datos.deseos = [...leerDeseos(), ...(pendiente ? [{ texto: pendiente, link: $('.deseo-link').value.trim() }] : [])];
+    const pendTexto = $('.deseo-input')?.value.trim() || '';
+    const pendLink = normalizarLink($('.deseo-link')?.value);
+    if (pendLink === null) {
+      $('#error-perfil').textContent = 'El link del deseo que dejaste escrito no es válido. Corrígelo o bórralo.';
+      return;
+    }
+    const pendiente = pendTexto || pendLink ? [{ texto: (pendTexto || `Algo de ${sitioDe(pendLink)}`).slice(0, 120), link: pendLink }] : [];
+    datos.deseos = [...leerDeseos(), ...pendiente];
     const btn = e.submitter;
     btn.disabled = true;
     try {

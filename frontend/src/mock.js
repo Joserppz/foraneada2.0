@@ -74,7 +74,7 @@ function limpiarDeseos(d) {
   if (d.length > 15) throw new Error('Máximo 15 deseos en la lista');
   return d.map((x) => ({ texto: String(x.texto || '').trim(), link: String(x.link || '').trim() }))
     .filter((x) => x.texto)
-    .map((x) => ({ texto: x.texto.slice(0, 120), link: /^https?:\/\//i.test(x.link) ? x.link : '' }));
+    .map((x) => ({ texto: x.texto.slice(0, 120), link: /^https?:\/\/[^\s<>"]+$/i.test(x.link) && x.link.length <= 2000 ? x.link : '' }));
 }
 
 // Igual que privado.verificar: devuelve null si todo bien, o la respuesta de error

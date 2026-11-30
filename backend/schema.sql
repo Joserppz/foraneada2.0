@@ -206,7 +206,7 @@ begin
     l := btrim(coalesce(item->>'link', ''));
     continue when t = '';
     if char_length(t) > 120 then raise exception 'Cada deseo puede tener máximo 120 letras'; end if;
-    if l <> '' and (l !~* '^https?://' or char_length(l) > 400) then l := ''; end if;
+    if l <> '' and (l !~* '^https?://[^[:space:]<>"]+$' or char_length(l) > 2000) then l := ''; end if;
     salida := salida || jsonb_build_object('texto', t, 'link', l);
   end loop;
   return salida;
